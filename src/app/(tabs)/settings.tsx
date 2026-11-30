@@ -14,9 +14,9 @@ import { formatDate, lang, t } from '@/lib/i18n';
 import type { StylePreset } from '@/lib/palettes';
 import { updateSettings, useStore } from '@/lib/store';
 import { usePalette } from '@/lib/theme';
-import type { DnsProvider, Language, PingMode, Settings as SettingsType, ThemeMode } from '@/lib/types';
+import type { DesktopMode, DnsProvider, Language, PingMode, Settings as SettingsType, ThemeMode } from '@/lib/types';
 import { checkForUpdate, useUpdater } from '@/lib/updater';
-import { reconnectIfActive } from '@/lib/vpn';
+import { reconnectIfActive, vpnErrorText } from '@/lib/vpn';
 
 type Flag = { [K in keyof SettingsType]: SettingsType[K] extends boolean ? K : never }[keyof SettingsType];
 
@@ -27,6 +27,10 @@ export default function Settings() {
   const [geoAt, setGeoAt] = useState(() => XrayVpn.geoUpdatedAt());
   const [geoBusy, setGeoBusy] = useState(false);
   const updater = useUpdater();
+  const [vpnMode, setVpnMode] = useState({ ok: true, reason: '' });
+  useEffect(() => {
+    XrayVpn.vpnModeAvailable?.().then(setVpnMode, () => undefined);
+  }, []);
 
   function setLanguage(v: Language) {
     if (v === lang) return;
@@ -96,6 +100,9 @@ export default function Settings() {
         ? t('appModeExclude')
         : t('appModeAll');
   const count = settings.appMode === 'all' ? '' : ` · ${t('appsSelected', { n: settings.apps.length })}`;
+  const desktop = Platform.OS === 'web';
+  // On a computer the kill switch needs the TUN that only VPN mode has.
+  const killSwitchUsable = !desktop || settings.desktopMode === 'vpn';
   const rules = settings.customRules;
   const ruleCount = rules.proxy.length + rules.direct.length + rules.block.length;
 
@@ -112,6 +119,48 @@ export default function Settings() {
           />
         </Card>
       )}
+      <SectionTitle>{t('protection')}</SectionTitle>
+      <Card style={styles.group}>
+        <Row
+          first
+          icon="shield-checkmark-outline"
+          title={t('killSwitch')}
+          subtitle={killSwitchUsable ? t('killSwitchHint') : t('killSwitchVpnOnly')}
+          right={
+            <Switch
+              value={settings.killSwitch && killSwitchUsable}
+              disabled={!killSwitchUsable}
+              onValueChange={(v) => {
+                updateSettings({ killSwitch: v });
+                XrayVpn.setKillSwitch(v);
+              }}
+              trackColor={{ true: p.accent, false: p.surface2 }}
+            />
+          }
+        />
+        {desktop ? (
+          <View style={styles.inset}>
+            <Muted>{t('desktopMode')}</Muted>
+            <Segmented<DesktopMode>
+              value={settings.desktopMode}
+              onChange={(v) => (v === 'vpn' && !vpnMode.ok ? alert(t('desktopModeVpn'), vpnErrorText(vpnMode.reason)) : change({ desktopMode: v }))}
+              options={[
+                { value: 'proxy', label: t('desktopModeProxy') },
+                { value: 'vpn', label: t('desktopModeVpn') },
+              ]}
+            />
+            <Muted>{t('desktopModeHint')}</Muted>
+          </View>
+        ) : (
+          <Row
+            icon="lock-closed-outline"
+            title={t('systemLockdown')}
+            subtitle={t('systemLockdownHint')}
+            onPress={() => XrayVpn.openVpnSettings?.()}
+          />
+        )}
+      </Card>
+
       <SectionTitle>{t('routing')}</SectionTitle>
       <Card style={styles.group}>
         {/* The desktop routes through the system proxy, which cannot tell programs apart. */}
@@ -230,8 +279,8 @@ export default function Settings() {
         <Muted>{t('licenses')}</Muted>
       </Card>
       <Card style={[styles.group, { marginTop: 12 }]}>
+        <Row first icon="help-circle-outline" title={t('help')} onPress={() => router.push('/help')} />
         <Row
-          first
           icon="book-outline"
           title={t('docs')}
           onPress={() => void Linking.openURL(`https://weibschatten.github.io/We1ssConnect${lang === 'ru' ? '/ru' : ''}/docs/`)}

@@ -15,6 +15,7 @@ interface Bridge {
   ServerPing(targetsJson: string, timeoutMs: number): Promise<number[]>;
   Start(config: string, title: string, target: string, mode: string, killSwitch: boolean): Promise<void>;
   KillSwitch(on: boolean): Promise<void>;
+  VPNModeAvailable(): Promise<{ ok: boolean; reason: string }>;
   Stop(): Promise<void>;
   Observation(): Promise<string>;
   BalancerTarget(): Promise<string>;
@@ -90,6 +91,8 @@ const XrayVpn = {
     void bridge().Start(config, title, target, desktopMode, killSwitch);
   },
   setKillSwitch: (on: boolean) => void bridge().KillSwitch(on),
+  vpnModeAvailable: () => bridge().VPNModeAvailable(),
+  onWarning: (cb: (key: string) => void) => window.runtime?.EventsOn('warning', (k) => cb(String(k))) ?? (() => undefined),
   stop: () => void bridge().Stop(),
   observation: () => bridge().Observation(),
   balancerTarget: () => bridge().BalancerTarget(),

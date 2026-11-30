@@ -35,6 +35,12 @@ interface XrayVpnNative {
   ): void;
   /** Applies to the running tunnel; turning it off while blocked takes the tunnel down. */
   setKillSwitch(on: boolean): void;
+  /** Android: opens the system VPN settings (always-on, block connections without VPN). */
+  openVpnSettings?(): void;
+  /** Desktop only: whether VPN mode can run here; reason is an error code when not. */
+  vpnModeAvailable?(): Promise<{ ok: boolean; reason: string }>;
+  /** Desktop only: a one-off warning (an i18n key); returns the unsubscribe function. */
+  onWarning?(cb: (key: string) => void): () => void;
   stop(): void;
   /** Running instance only: JSON [{tag, alive, delay, error}]. */
   observation(): Promise<string>;

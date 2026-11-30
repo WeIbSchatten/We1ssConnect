@@ -3,6 +3,8 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import XrayVpn from 'xray-vpn';
+
 import { ConnectOrb, type OrbState } from '@/components/ConnectOrb';
 import { alert } from '@/components/dialog';
 import { UpdateCard } from '@/components/UpdateCard';
@@ -15,7 +17,7 @@ import { allServers, getState, hasServers, isAuto, selectedServer, updateSetting
 import { refreshStale } from '@/lib/subscription';
 import { FONT, usePalette } from '@/lib/theme';
 import { autoCheck } from '@/lib/updater';
-import { autoPing, connect, disconnect, useVpnStatus } from '@/lib/vpn';
+import { autoPing, connect, disconnect, useVpnStatus, vpnErrorText } from '@/lib/vpn';
 
 function useNow(active: boolean): number {
   const [now, setNow] = useState(() => Date.now());
@@ -51,8 +53,11 @@ export default function Home() {
   const columns = useHomeColumns();
 
   const on = status.state === 'connected';
+  const blocked = status.state === 'blocked';
   const pending = status.state === 'connecting' || busy;
   const now = useNow(on);
+
+  useEffect(() => XrayVpn.onWarning?.((key) => alert(t('warning'), t(key as 'dnsMayLeak'))), []);
 
   useEffect(() => {
     // New servers from a refresh get their delays tested right after.
@@ -68,22 +73,28 @@ export default function Home() {
   const ping = on && shown ? (live.pings[shown.id] ?? shown.ping) : shown?.ping;
   const profile = profiles.find((x) => x.servers.some((y) => y.id === shown?.id)) ?? profiles[0];
 
-  const color = on ? p.success : status.state === 'error' ? p.error : pending ? p.warning : p.text3;
+  const color = on ? p.success : status.state === 'error' ? p.error : pending || blocked ? p.warning : p.text3;
   const label = on
     ? t('connected')
-    : pending
+    : blocked
+      ? t('blocked')
+      : pending
       ? t('connecting')
       : status.state === 'error'
         ? t('error')
         : t('disconnected');
   const entrance = useEntrance(label);
-  const orb: OrbState = on ? 'on' : pending ? 'connecting' : status.state === 'error' ? 'error' : 'off';
+  const orb: OrbState = on ? 'on' : pending ? 'connecting' : status.state === 'error' || blocked ? 'error' : 'off';
 
   async function toggle() {
-    if (on || status.state === 'connecting') {
+    if (on || blocked || status.state === 'connecting') {
       disconnect();
       return;
     }
+    await reconnect();
+  }
+
+  async function reconnect() {
     setBusy(true);
     try {
       const warning = await connect();
@@ -104,7 +115,7 @@ export default function Home() {
           speed={on ? live.downSpeed + live.upSpeed : 0}
           disabled={!any || busy}
           onPress={toggle}
-          label={on ? t('disconnect') : t('connect')}
+          label={on || blocked ? t('disconnect') : t('connect')}
         />
         <Animated.Text
           style={[
@@ -116,7 +127,13 @@ export default function Home() {
         {on && live.connectedAt ? (
           <Muted>{t('duration', { time: formatDuration(now - live.connectedAt) })}</Muted>
         ) : null}
-        {status.state === 'error' && status.error ? <Muted>{status.error}</Muted> : null}
+        {status.state === 'error' && status.error ? <Muted>{vpnErrorText(status.error)}</Muted> : null}
+        {blocked ? (
+          <View style={styles.blocked}>
+            <Muted>{t('blockedHint')}</Muted>
+            <Button title={t('reconnect')} onPress={() => void reconnect()} />
+          </View>
+        ) : null}
       </View>
 
   );
@@ -248,6 +265,7 @@ const styles = StyleSheet.create({
   splitHero: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   splitCards: { flexGrow: 1, justifyContent: 'center', width: '100%', maxWidth: 560, alignSelf: 'center', padding: 16 },
   center: { alignItems: 'center', marginTop: 12, marginBottom: 28, gap: 6 },
+  blocked: { alignItems: 'center', gap: 10, maxWidth: 360 },
   state: { fontSize: 26, fontFamily: FONT.semibold, letterSpacing: -0.3 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   icon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
