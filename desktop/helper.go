@@ -1,7 +1,10 @@
 package main
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,7 +33,9 @@ type engine interface {
 
 type localEngine struct{}
 
+// Start replaces a running instance: reconnects and the kill switch's blackhole start over one.
 func (localEngine) Start(config, target string) error {
+	_ = xraybridge.Stop()
 	if err := xraybridge.Start(config); err != nil {
 		return err
 	}
@@ -93,7 +98,12 @@ func helperHandler(e engine, token string, end func()) http.Handler {
 			reply(w, nil, err)
 			return
 		}
-		reply(w, nil, e.Start(req.Config, req.Target))
+		cfg, err := sanitizeHelperConfig(req.Config)
+		if err != nil {
+			reply(w, nil, err)
+			return
+		}
+		reply(w, nil, e.Start(cfg, req.Target))
 	})
 	mux.HandleFunc("POST /stop", func(w http.ResponseWriter, r *http.Request) {
 		err := e.Stop()
@@ -119,6 +129,11 @@ func helperHandler(e engine, token string, end func()) http.Handler {
 	})
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) { reply(w, e.Running(), nil) })
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The app sends the token only after this proof, so a program that grabbed the port first gets nothing.
+		if r.Method == http.MethodGet && r.URL.Path == "/hello" {
+			_ = json.NewEncoder(w).Encode(helperReply{Value: tokenProof(token, r.URL.Query().Get("nonce"))})
+			return
+		}
 		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), want) != 1 {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
@@ -129,6 +144,46 @@ func helperHandler(e engine, token string, end func()) http.Handler {
 	})
 }
 
+// readToken reads the token the app left and removes the file, so it is on disk only until then.
+func readToken(path string) (string, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	_ = os.Remove(path)
+	return strings.TrimSpace(string(raw)), nil
+}
+
+func tokenProof(token, nonce string) string {
+	m := hmac.New(sha256.New, []byte(token))
+	m.Write([]byte(nonce))
+	return hex.EncodeToString(m.Sum(nil))
+}
+
+// sanitizeHelperConfig keeps what VPN mode needs from a config the helper runs as root:
+// only the TUN inbound, and no log files, which would let a token holder write any path.
+func sanitizeHelperConfig(cfg string) (string, error) {
+	var c map[string]any
+	if err := json.Unmarshal([]byte(cfg), &c); err != nil {
+		return "", err
+	}
+	if l, ok := c["log"].(map[string]any); ok {
+		delete(l, "access")
+		delete(l, "error")
+	}
+	tun := []any{}
+	if in, ok := c["inbounds"].([]any); ok {
+		for _, i := range in {
+			if m, ok := i.(map[string]any); ok && m["protocol"] == "tun" {
+				tun = append(tun, m)
+			}
+		}
+	}
+	c["inbounds"] = tun
+	out, err := json.Marshal(c)
+	return string(out), err
+}
+
 // runHelper is the elevated side: "--tun-helper <port> <tokenFile> <parentPID>".
 // It stops Xray and exits when the app asks, or when the app's process is gone.
 func runHelper(args []string) int {
@@ -137,12 +192,11 @@ func runHelper(args []string) int {
 	}
 	port, err1 := strconv.Atoi(args[0])
 	parent, err2 := strconv.Atoi(args[2])
-	raw, err3 := os.ReadFile(args[1])
+	token, err3 := readToken(args[1])
 	if err := errors.Join(err1, err2, err3); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
 	}
-	token := strings.TrimSpace(string(raw))
 	ln, err := listenHelper(port)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

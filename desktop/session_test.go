@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"testing"
+	"time"
 )
 
 type statusLog struct{ states, errs []string }
@@ -157,5 +158,67 @@ func TestProbe(t *testing.T) {
 		if state != st.state || changed != st.changed {
 			t.Errorf("step %d (ok=%v): %q %v, want %q %v", i, st.ok, state, changed, st.state, st.changed)
 		}
+	}
+}
+
+func TestKillSwitchOffAfterAnEarlierErrorKeepsAWorkingTunnel(t *testing.T) {
+	f := &fakeEngine{startErrs: []error{errors.New("old proxy failure")}}
+	s, log, _ := newTestSession(f, nil)
+	s.start(phoneJSON, "", "proxy", false)
+	s.start(phoneJSON, "", "vpn", true)
+	stops := f.stops
+	s.setKillSwitch(false)
+	if f.stops != stops {
+		t.Errorf("a working tunnel was stopped")
+	}
+	if st, _ := log.last(); st != "connected" {
+		t.Errorf("status %q, want connected", st)
+	}
+}
+
+func TestConfigErrorDuringReconnectDoesNotStickOnConnecting(t *testing.T) {
+	f := &fakeEngine{}
+	s, log, _ := newTestSession(f, nil)
+	s.start(phoneJSON, "", "vpn", true)
+	s.configFor = func(string, string) (string, error) { return "", errors.New("bad config") }
+	s.start(phoneJSON, "", "vpn", true)
+	if st, msg := log.last(); st != "error" || msg != "bad config" {
+		t.Errorf("status %q %q, want error", st, msg)
+	}
+}
+
+func TestStopDuringTheAdminPromptStopsTheLaunchedHelper(t *testing.T) {
+	f := &fakeEngine{}
+	s, log, _ := newTestSession(f, nil)
+	entered, release := make(chan struct{}), make(chan struct{})
+	s.launch = func() (engine, error) {
+		close(entered)
+		<-release
+		return f, nil
+	}
+	done := make(chan struct{})
+	go func() { s.start(phoneJSON, "", "vpn", true); close(done) }()
+	<-entered
+	stopped := make(chan struct{})
+	go func() { s.stop(); close(stopped) }()
+	select {
+	case <-stopped:
+	case <-time.After(2 * time.Second):
+		t.Fatal("Stop waited for the admin prompt")
+	}
+	close(release)
+	<-done
+	if f.starts != 0 || f.stops != 1 {
+		t.Errorf("starts %d stops %d: the late helper must be stopped, not started", f.starts, f.stops)
+	}
+	if st, _ := log.last(); st != "disconnected" {
+		t.Errorf("status %q", st)
+	}
+}
+
+func TestHTTPGetWhileDisconnectedDoesNotGoDirect(t *testing.T) {
+	a := &App{sess: &session{}}
+	if _, err := a.HTTPGet("http://127.0.0.1:1/", 100); !errors.Is(err, errNotConnected) {
+		t.Errorf("err = %v, want errNotConnected", err)
 	}
 }

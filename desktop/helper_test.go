@@ -4,6 +4,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -129,5 +131,65 @@ func TestDeclinedElevation(t *testing.T) {
 		} else if !errors.Is(err, tc.want) {
 			t.Errorf("%s %d: %v, want %v", tc.goos, tc.code, err, tc.want)
 		}
+	}
+}
+
+func TestClientRefusesAPortSquatterWithoutSendingTheToken(t *testing.T) {
+	var sawToken bool
+	squatter := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.Header.Get("Authorization"), testToken) {
+			sawToken = true
+		}
+		_, _ = w.Write([]byte(`{"value":"deadbeef"}`))
+	}))
+	defer squatter.Close()
+	c := &helperEngine{base: squatter.URL, token: testToken, client: squatter.Client()}
+	if c.proven() {
+		t.Error("a server without the token passed as the helper")
+	}
+	if sawToken {
+		t.Error("the token was sent before the helper proved it holds it")
+	}
+
+	real := httptest.NewServer(helperHandler(&fakeEngine{}, testToken, func() {}))
+	defer real.Close()
+	if !(&helperEngine{base: real.URL, token: testToken, client: real.Client()}).proven() {
+		t.Error("the real helper did not prove the token")
+	}
+}
+
+func TestHelperDropsLogFilesAndNonTunInbounds(t *testing.T) {
+	f := &fakeEngine{}
+	srv := httptest.NewServer(helperHandler(f, testToken, func() {}))
+	defer srv.Close()
+	c := &helperEngine{base: srv.URL, token: testToken, client: srv.Client()}
+	cfg := `{"log":{"loglevel":"warning","access":"/etc/cron.d/x","error":"/root/.bashrc"},
+	  "inbounds":[{"tag":"tun-in","protocol":"tun"},{"tag":"s","protocol":"socks","port":1080}],
+	  "outbounds":[{"protocol":"freedom"}]}`
+	if err := c.Start(cfg, ""); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(f.config, "/etc/cron.d") || strings.Contains(f.config, "/root/.bashrc") {
+		t.Errorf("log file paths reached the root engine: %s", f.config)
+	}
+	if strings.Contains(f.config, `"socks"`) || !strings.Contains(f.config, `"tun"`) {
+		t.Errorf("inbounds other than the TUN reached the root engine: %s", f.config)
+	}
+	if !strings.Contains(f.config, `"loglevel":"warning"`) {
+		t.Errorf("the log level was dropped: %s", f.config)
+	}
+}
+
+func TestHelperRemovesTheTokenFileOnceRead(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "helper.token")
+	if err := os.WriteFile(p, []byte(testToken+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tok, err := readToken(p)
+	if err != nil || tok != testToken {
+		t.Fatalf("readToken = %q, %v", tok, err)
+	}
+	if _, err := os.Stat(p); !os.IsNotExist(err) {
+		t.Errorf("token file still there: %v", err)
 	}
 }

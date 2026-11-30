@@ -53,12 +53,16 @@ type session struct {
 	killSwitch bool
 	lastErr    error
 	stopProbe  chan struct{}
+	// gen changes on every start and stop, so a helper that finishes launching late is dropped.
+	gen int
 }
 
 func (s *session) start(phone, target, mode string, killSwitch bool) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.gen++
+	gen := s.gen
 	s.stopProbeLocked()
+	s.lastErr = nil
 	s.setStatus("connecting", nil)
 	reuse := mode == "vpn" && s.mode == "vpn" && s.eng != nil
 	if !reuse {
@@ -67,23 +71,37 @@ func (s *session) start(phone, target, mode string, killSwitch bool) {
 	s.mode, s.target, s.killSwitch = mode, target, killSwitch && mode == "vpn"
 	cfg, err := s.configFor(phone, mode)
 	if err != nil {
+		// Without a config there is nothing to hold the TUN with.
+		s.killSwitch = false
 		s.failLocked(err)
+		s.mu.Unlock()
 		return
 	}
-	if mode == "vpn" {
-		if !reuse {
-			eng, err := s.launch()
-			if err != nil {
-				s.eng = nil
-				s.lastErr = err
-				s.setStatus("error", err)
-				return
-			}
-			s.eng = eng
-		}
-	} else {
+	switch {
+	case mode != "vpn":
 		s.eng = s.local
+	case !reuse:
+		// The admin prompt can take a minute; Stop and status reads must not wait for it.
+		s.mu.Unlock()
+		eng, err := s.launch()
+		s.mu.Lock()
+		if s.gen != gen {
+			if eng != nil {
+				_ = eng.Stop()
+			}
+			s.mu.Unlock()
+			return
+		}
+		if err != nil {
+			s.eng = nil
+			s.lastErr = err
+			s.setStatus("error", err)
+			s.mu.Unlock()
+			return
+		}
+		s.eng = eng
 	}
+	defer s.mu.Unlock()
 	if err := s.eng.Start(cfg, target); err != nil {
 		s.failLocked(err)
 		if s.killSwitch {
@@ -139,6 +157,7 @@ func (s *session) stopLocked() {
 func (s *session) stop() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.gen++
 	s.stopLocked()
 	s.mode = ""
 	s.setStatus("disconnected", nil)

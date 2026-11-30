@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/hmac"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -129,10 +130,32 @@ func launchHelper(dir string) (*helperEngine, error) {
 			os.Remove(tokenFile)
 			return nil, errors.New("the helper did not answer")
 		case <-time.After(300 * time.Millisecond):
-			if h.call(http.MethodGet, "/health", nil, nil) == nil {
+			if h.proven() {
 				os.Remove(tokenFile)
 				return h, nil
 			}
 		}
 	}
+}
+
+// proven asks whoever listens on the port to prove it holds the token, without sending it:
+// another local program could have bound the port before the elevated helper did.
+func (h *helperEngine) proven() bool {
+	nonce := make([]byte, 16)
+	if _, err := rand.Read(nonce); err != nil {
+		return false
+	}
+	n := hex.EncodeToString(nonce)
+	res, err := h.client.Get(h.base + "/hello?nonce=" + n)
+	if err != nil {
+		return false
+	}
+	defer res.Body.Close()
+	var r struct {
+		Value string `json:"value"`
+	}
+	if json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&r) != nil {
+		return false
+	}
+	return hmac.Equal([]byte(r.Value), []byte(tokenProof(h.token, n)))
 }

@@ -282,23 +282,31 @@ class XrayVpnService : VpnService() {
     if (current?.killSwitch != true || probe != null) return
     val check = KillSwitchPolicy.Probe()
     probe = worker.scheduleWithFixedDelay({
+      // The request itself stays outside the lock: Disconnect on the main thread must not wait for it.
       val ok = try {
         XrayCore.delay(PING_URL, XrayCore.balancerTarget(BALANCER), 5000) >= 0
       } catch (_: Exception) {
         false
       }
-      when (check.record(ok)) {
-        KillSwitchPolicy.ProbeState.BLOCKED -> if (state == State.CONNECTED) {
-          publish(State.BLOCKED, "server unreachable")
-          showNotification()
-        }
-        KillSwitchPolicy.ProbeState.CONNECTED -> if (state == State.BLOCKED && retry == null) {
-          publish(State.CONNECTED)
-          showNotification()
-        }
-        null -> Unit
-      }
+      applyProbe(check, ok)
     }, PROBE_SECONDS, PROBE_SECONDS, TimeUnit.SECONDS)
+  }
+
+  /** A check that finishes after Disconnect or a restart must not bring "blocked" back. */
+  @Synchronized
+  private fun applyProbe(check: KillSwitchPolicy.Probe, ok: Boolean) {
+    if (probe == null) return
+    when (check.record(ok)) {
+      KillSwitchPolicy.ProbeState.BLOCKED -> if (state == State.CONNECTED) {
+        publish(State.BLOCKED, "server unreachable")
+        showNotification()
+      }
+      KillSwitchPolicy.ProbeState.CONNECTED -> if (state == State.BLOCKED && retry == null) {
+        publish(State.CONNECTED)
+        showNotification()
+      }
+      null -> Unit
+    }
   }
 
   private fun stopProbe() {

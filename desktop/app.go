@@ -289,7 +289,11 @@ func (a *App) Traffic() (string, error) {
 // HTTPGet goes through the tunnel: through Xray's own client in proxy mode, and through the
 // system's routes (which lead into the TUN) in VPN mode.
 func (a *App) HTTPGet(url string, timeoutMs int) (string, error) {
-	if _, local := a.sess.current().(localEngine); local {
+	e := a.sess.current()
+	if e == nil {
+		return "", errNotConnected
+	}
+	if _, local := e.(localEngine); local {
 		return xraybridge.HTTPGet(url, "", timeoutMs)
 	}
 	c := &http.Client{Timeout: time.Duration(timeoutMs) * time.Millisecond}
