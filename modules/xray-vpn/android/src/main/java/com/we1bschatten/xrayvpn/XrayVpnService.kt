@@ -16,11 +16,16 @@ import androidx.core.app.NotificationCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 
 // Owns the TUN interface and the Xray instance. Xray reads packets straight from
 // the TUN through its own "tun" inbound, so there is no separate tun2socks layer.
 class XrayVpnService : VpnService() {
-  enum class State { DISCONNECTED, CONNECTING, CONNECTED, ERROR }
+  /** BLOCKED: the kill switch holds the TUN while the server or the core is not working. */
+  enum class State { DISCONNECTED, CONNECTING, CONNECTED, BLOCKED, ERROR }
 
   /** What to start; handed over in [pending] right before ACTION_START. */
   class Request(
@@ -30,12 +35,16 @@ class XrayVpnService : VpnService() {
     /** "all", "include" (only [apps] use the VPN) or "exclude" ([apps] bypass it). */
     val appMode: String,
     val apps: List<String>,
+    val killSwitch: Boolean = false,
   ) {
+    fun withKillSwitch(on: Boolean) = Request(config, target, appMode, apps, on)
+
     fun toJson(title: String): String = JSONObject()
       .put("config", config)
       .put("target", target)
       .put("appMode", appMode)
       .put("apps", JSONArray(apps))
+      .put("killSwitch", killSwitch)
       .put("title", title)
       .toString()
 
@@ -48,6 +57,7 @@ class XrayVpnService : VpnService() {
           o.optString("target"),
           o.optString("appMode", "all"),
           (0 until apps.length()).map { apps.getString(it) },
+          o.optBoolean("killSwitch", false),
         )
         return request to o.optString("title", "We1ssConnect")
       }
@@ -60,7 +70,13 @@ class XrayVpnService : VpnService() {
     private const val NOTIFICATION_ID = 1
     const val ACTION_START = "com.we1bschatten.xrayvpn.START"
     const val ACTION_STOP = "com.we1bschatten.xrayvpn.STOP"
+    const val ACTION_KILL_SWITCH = "com.we1bschatten.xrayvpn.KILL_SWITCH"
     const val EXTRA_TITLE = "title"
+    const val EXTRA_ON = "on"
+
+    /** The shared code's PING_URL; the kill switch probe asks it through the tunnel. */
+    private const val PING_URL = "https://www.gstatic.com/generate_204"
+    private const val PROBE_SECONDS = 5L
 
     // Addresses of the TUN interface; DNS_ADDRESS is answered by Xray's DNS outbound.
     private const val TUN_ADDRESS4 = "172.19.0.1"
@@ -124,9 +140,25 @@ class XrayVpnService : VpnService() {
     fun stop(context: Context) {
       context.startService(Intent(context, XrayVpnService::class.java).setAction(ACTION_STOP))
     }
+
+    /** Also remembered for the next start from the tile or Always-on. */
+    fun setKillSwitch(context: Context, on: Boolean) {
+      val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+      lastRequest(context)?.let { (request, title) ->
+        prefs.edit().putString(LAST_REQUEST, request.withKillSwitch(on).toJson(title)).apply()
+      }
+      if (state == State.DISCONNECTED || state == State.ERROR) return
+      context.startService(Intent(context, XrayVpnService::class.java).setAction(ACTION_KILL_SWITCH).putExtra(EXTRA_ON, on))
+    }
   }
 
   private var tun: ParcelFileDescriptor? = null
+  private var current: Request? = null
+  private var attempts = 0
+  // One thread for starts, retries and probes, so they never overlap.
+  private val worker: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor()
+  private var retry: ScheduledFuture<*>? = null
+  private var probe: ScheduledFuture<*>? = null
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     when (intent?.action) {
@@ -143,8 +175,12 @@ class XrayVpnService : VpnService() {
           fail("no config to start")
         } else {
           // Starting Xray resolves and dials, so keep it off the main thread.
-          Thread({ connect(request) }, "xray-start").start()
+          worker.execute { connect(request) }
         }
+      }
+      ACTION_KILL_SWITCH -> {
+        val on = intent.getBooleanExtra(EXTRA_ON, false)
+        worker.execute { applyKillSwitch(on) }
       }
       // A null intent is the system restarting us after it killed the process (START_STICKY);
       // SERVICE_INTERFACE is "Always-on VPN". Both bring the last connection back.
@@ -156,7 +192,7 @@ class XrayVpnService : VpnService() {
         }
         title = last.second
         showNotification()
-        Thread({ connect(last.first) }, "xray-start").start()
+        worker.execute { connect(last.first) }
       }
     }
     return START_STICKY
@@ -164,11 +200,14 @@ class XrayVpnService : VpnService() {
 
   @Synchronized
   private fun connect(request: Request) {
+    current = request
+    cancelRetry()
+    stopProbe()
     publish(State.CONNECTING)
+    // The old TUN stays until the new one carries traffic: a switch never lets packets go direct.
+    val old = tun
     try {
-      // Switching servers while connected restarts the core on a fresh TUN.
       stopCore()
-      closeTun()
       val builder = Builder()
         .setSession(title ?: "We1ssConnect")
         .setMtu(MTU)
@@ -181,20 +220,107 @@ class XrayVpnService : VpnService() {
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(false)
       val fd = builder.establish() ?: throw IllegalStateException("VPN permission was revoked")
       tun = fd
-
-      val json = JSONObject(request.config)
-      val env = json.optJSONObject("env") ?: JSONObject()
-      env.put("xray.tun.fd", fd.fd.toString())
-      env.put("xray.location.asset", geoDir(this).absolutePath)
-      json.put("env", env)
-      XrayCore.run(json.toString())
-      if (request.target.isNotEmpty()) XrayCore.setBalancerTarget(BALANCER, request.target)
+      if (old != null && old !== fd) closeQuietly(old)
+      startCore(fd, request)
+      attempts = 0
       publish(State.CONNECTED)
       showNotification()
+      startProbe()
     } catch (e: Exception) {
       Log.e(TAG, "connect failed", e)
-      fail(e.message ?: e.toString())
+      coreFailed(e.message ?: e.toString())
     }
+  }
+
+  private fun startCore(fd: ParcelFileDescriptor, request: Request) {
+    val json = JSONObject(request.config)
+    val env = json.optJSONObject("env") ?: JSONObject()
+    env.put("xray.tun.fd", fd.fd.toString())
+    env.put("xray.location.asset", geoDir(this).absolutePath)
+    json.put("env", env)
+    XrayCore.run(json.toString())
+    if (request.target.isNotEmpty()) XrayCore.setBalancerTarget(BALANCER, request.target)
+  }
+
+  /** With the kill switch the TUN stays up with nothing reading it, so every packet is dropped. */
+  @Synchronized
+  private fun coreFailed(message: String) {
+    val hold = current?.killSwitch == true && tun != null
+    when (KillSwitchPolicy.onCoreFailure(hold)) {
+      KillSwitchPolicy.FailureAction.KEEP_TUN_AND_RETRY -> {
+        stopCore()
+        publish(State.BLOCKED, message)
+        showNotification()
+        val delay = KillSwitchPolicy.backoffSeconds(attempts++).toLong()
+        retry = worker.schedule({ retryCore() }, delay, TimeUnit.SECONDS)
+      }
+      KillSwitchPolicy.FailureAction.STOP -> fail(message)
+    }
+  }
+
+  @Synchronized
+  private fun retryCore() {
+    retry = null
+    val request = current ?: return
+    val fd = tun ?: return
+    if (state != State.BLOCKED) return
+    try {
+      stopCore()
+      startCore(fd, request)
+      attempts = 0
+      publish(State.CONNECTED)
+      showNotification()
+      startProbe()
+    } catch (e: Exception) {
+      Log.w(TAG, "core restart failed", e)
+      coreFailed(e.message ?: e.toString())
+    }
+  }
+
+  /** Watches the tunnel only while the kill switch is on; three failures in a row block. */
+  private fun startProbe() {
+    if (current?.killSwitch != true || probe != null) return
+    val check = KillSwitchPolicy.Probe()
+    probe = worker.scheduleWithFixedDelay({
+      val ok = try {
+        XrayCore.delay(PING_URL, XrayCore.balancerTarget(BALANCER), 5000) >= 0
+      } catch (_: Exception) {
+        false
+      }
+      when (check.record(ok)) {
+        KillSwitchPolicy.ProbeState.BLOCKED -> if (state == State.CONNECTED) {
+          publish(State.BLOCKED, "server unreachable")
+          showNotification()
+        }
+        KillSwitchPolicy.ProbeState.CONNECTED -> if (state == State.BLOCKED && retry == null) {
+          publish(State.CONNECTED)
+          showNotification()
+        }
+        null -> Unit
+      }
+    }, PROBE_SECONDS, PROBE_SECONDS, TimeUnit.SECONDS)
+  }
+
+  private fun stopProbe() {
+    probe?.cancel(false)
+    probe = null
+  }
+
+  private fun cancelRetry() {
+    retry?.cancel(false)
+    retry = null
+  }
+
+  @Synchronized
+  private fun applyKillSwitch(on: Boolean) {
+    val request = current ?: return
+    current = request.withKillSwitch(on)
+    if (on) {
+      startProbe()
+      return
+    }
+    stopProbe()
+    if (state == State.BLOCKED) fail(lastError ?: "server unreachable")
   }
 
   // Xray's own sockets must bypass the tunnel so its traffic to the server never
@@ -228,6 +354,8 @@ class XrayVpnService : VpnService() {
   }
 
   private fun fail(message: String) {
+    cancelRetry()
+    stopProbe()
     stopCore()
     closeTun()
     publish(State.ERROR, message)
@@ -237,6 +365,8 @@ class XrayVpnService : VpnService() {
 
   @Synchronized
   private fun shutdown() {
+    cancelRetry()
+    stopProbe()
     stopCore()
     closeTun()
     publish(State.DISCONNECTED)
@@ -253,11 +383,15 @@ class XrayVpnService : VpnService() {
   }
 
   private fun closeTun() {
+    tun?.let { closeQuietly(it) }
+    tun = null
+  }
+
+  private fun closeQuietly(fd: ParcelFileDescriptor) {
     try {
-      tun?.close()
+      fd.close()
     } catch (_: Exception) {
     }
-    tun = null
   }
 
   override fun onRevoke() {
@@ -266,7 +400,8 @@ class XrayVpnService : VpnService() {
   }
 
   override fun onDestroy() {
-    if (state == State.CONNECTED || state == State.CONNECTING) shutdown()
+    if (state == State.CONNECTED || state == State.CONNECTING || state == State.BLOCKED) shutdown()
+    worker.shutdownNow()
     super.onDestroy()
   }
 
@@ -288,6 +423,8 @@ class XrayVpnService : VpnService() {
     val ru = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(LANGUAGE, "ru") != "en"
     val text = when {
       state == State.CONNECTED -> if (ru) "Подключено" else "Connected"
+      state == State.BLOCKED ->
+        if (ru) "Нет связи с сервером — интернет заблокирован" else "No connection to the server — internet blocked"
       else -> if (ru) "Подключение…" else "Connecting…"
     }
     val notification: Notification = NotificationCompat.Builder(this, CHANNEL_ID)
