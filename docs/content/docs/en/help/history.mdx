@@ -3,6 +3,13 @@ title: "Version history"
 description: "What changed in each We1ssConnect version."
 ---
 
+## 1.11.5
+
+- [Kill switch](../features/kill-switch.mdx) (Settings → Protection, off by default): when the server is lost, traffic does not go around the VPN. The internet is blocked and the app shows "No connection to the server — internet blocked" with Disconnect and Reconnect until the server answers again.
+- Computer: a new [VPN mode](../desktop.mdx#vpn-mode) next to the system proxy, which stays the default. Every program goes through the server, not only browsers; connecting asks for administrator rights (UAC on Windows, pkexec on Linux). The kill switch works in this mode.
+- Android: switching servers no longer drops the tunnel for a moment; Settings link to the system option "Block connections without VPN".
+- A Help screen in Settings explains the modes and the kill switch.
+
 ## 1.11.4
 
 - Router: the service is controlled like in podkop ([details](../openwrt/setup.mdx)). Start, Stop and Restart run or stop the tunnel now; autostart at boot is a separate switch on Diagnostics, the overview has a large Start button, and every page shows the service state. A stopped tunnel no longer comes back when settings change or lists refresh. New commands `we1ssconnect start|stop|restart|enable|disable` ([CLI](../openwrt/cli.mdx)).
