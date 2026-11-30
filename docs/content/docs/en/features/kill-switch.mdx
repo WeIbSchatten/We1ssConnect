@@ -1,0 +1,41 @@
+---
+title: "Kill switch"
+description: "When the server is lost, traffic does not go around the VPN: the internet is blocked until you press Disconnect."
+---
+
+Turn the kill switch on in **Settings → Protection**. It is off by default.
+
+## What it does
+
+Until you press **Disconnect**, traffic does not go around the VPN, even when:
+
+- the server stops answering;
+- the Xray core fails to start or crashes;
+- you switch servers.
+
+Instead the internet is blocked and the app shows
+**"No connection to the server — internet blocked"** with **Disconnect** and **Reconnect**.
+It comes back on its own once the server answers again: the app checks every 5 seconds and
+treats the server as lost after three failures in a row. With automatic server selection the
+balancer moves to a working server by itself.
+
+Turning the kill switch off while blocked takes the tunnel down and the internet goes direct.
+
+## Android
+
+The kill switch covers the apps that go through the VPN (see [per-app routing](./routing.mdx)).
+
+Once the system closes the app, the app cannot hold its own block any longer. Android itself covers
+that case: **Settings → Protection → Block connections without VPN** opens the system VPN settings.
+Turn on **Always-on VPN** and **Block connections without VPN** for We1ssConnect.
+
+## Computer
+
+The kill switch works only in [VPN mode](../desktop.mdx#vpn-mode): in proxy mode, programs that
+ignore the system proxy always go direct and there is nothing to block them with.
+
+## Limitations
+
+- On a computer, if the app itself crashes, the block ends with it.
+- There is no kill switch in proxy mode.
+- On Linux without systemd-resolved, DNS queries may go outside the tunnel in VPN mode.

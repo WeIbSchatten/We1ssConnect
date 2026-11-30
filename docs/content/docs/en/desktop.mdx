@@ -43,15 +43,32 @@ While connected, Xray listens on two ports on this computer only:
 | SOCKS5 (TCP and UDP) | `127.0.0.1:10808` |
 | HTTP | `127.0.0.1:10809` |
 
-The app sets them as the system proxy and removes it when you disconnect or close the window.
+In proxy mode (the default) the app sets them as the system proxy and removes it when you disconnect or close the window.
 If the app crashed, the proxy is removed on the next start.
 
 Browsers and most programs use the system proxy on their own. Games, Telegram and programs that
 ignore it can be pointed at SOCKS5 `127.0.0.1:10808` in their settings.
 
+## VPN mode
+
+In **Settings → Protection → Mode** you can pick **VPN** instead of Proxy. The app then creates a
+virtual network adapter, and every program on the computer goes through the server, not only those
+that use the system proxy. Routing rules work the same way. The
+[kill switch](./features/kill-switch.mdx) is available in this mode.
+
+The adapter and routes need administrator rights:
+
+- **Windows:** a UAC prompt appears on every connect. The Wintun driver is installed with the app.
+- **Linux:** `pkexec` (polkit) asks for your password on connect. Without `pkexec` VPN mode is not
+  available. DNS goes through the tunnel when systemd-resolved manages DNS; otherwise the app warns
+  that DNS queries may go outside the VPN.
+
+The app itself runs without administrator rights: a separate process gets them when you connect
+and ends when you disconnect.
+
 ## Not in the desktop version
 
-- Per-app routing: the system proxy cannot tell programs apart.
+- Per-app routing: neither the system proxy nor VPN mode can tell programs apart.
 - QR scanning: paste the link from the clipboard instead.
 - The quick settings tile.
 

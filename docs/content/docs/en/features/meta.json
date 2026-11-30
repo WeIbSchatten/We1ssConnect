@@ -5,6 +5,7 @@
     "servers",
     "balancer",
     "routing",
+    "kill-switch",
     "settings",
     "tile"
   ]
