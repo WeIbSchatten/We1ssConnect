@@ -13,7 +13,8 @@ interface Bridge {
   ShareLinks(json: string): Promise<string>;
   Ping(configs: string[], url: string, timeoutSeconds: number): Promise<number[]>;
   ServerPing(targetsJson: string, timeoutMs: number): Promise<number[]>;
-  Start(config: string, title: string, target: string): Promise<void>;
+  Start(config: string, title: string, target: string, mode: string, killSwitch: boolean): Promise<void>;
+  KillSwitch(on: boolean): Promise<void>;
   Stop(): Promise<void>;
   Observation(): Promise<string>;
   BalancerTarget(): Promise<string>;
@@ -76,10 +77,19 @@ const XrayVpn = {
   serverPing: (targetsJson: string, timeoutMs: number) => bridge().ServerPing(targetsJson, timeoutMs),
   // The desktop runs Xray as a local proxy and switches the system proxy on; no VPN permission.
   prepare: async () => true,
-  start: (config: string, title: string, target: string, _mode: AppMode, _apps: string[]) => {
+  start: (
+    config: string,
+    title: string,
+    target: string,
+    _appMode: AppMode,
+    _apps: string[],
+    killSwitch: boolean,
+    desktopMode: 'proxy' | 'vpn',
+  ) => {
     status = { state: 'connecting', error: null };
-    void bridge().Start(config, title, target);
+    void bridge().Start(config, title, target, desktopMode, killSwitch);
   },
+  setKillSwitch: (on: boolean) => void bridge().KillSwitch(on),
   stop: () => void bridge().Stop(),
   observation: () => bridge().Observation(),
   balancerTarget: () => bridge().BalancerTarget(),

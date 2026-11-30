@@ -99,7 +99,13 @@ export interface Settings {
   showFullIp: boolean;
   /** "server": round trip to the server's own address; "full": a request through the server. */
   pingMode: PingMode;
+  /** Losing the server blocks traffic instead of letting it go direct, until Disconnect. */
+  killSwitch: boolean;
+  /** Desktop only: system proxy (browsers) or a TUN for every program. */
+  desktopMode: DesktopMode;
 }
+
+export type DesktopMode = 'proxy' | 'vpn';
 
 export type PingMode = 'server' | 'full';
 
@@ -130,4 +136,6 @@ export const DEFAULT_SETTINGS: Settings = {
   language: 'ru',
   showFullIp: false,
   pingMode: 'server',
+  killSwitch: false,
+  desktopMode: 'proxy',
 };

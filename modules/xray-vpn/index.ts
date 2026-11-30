@@ -1,6 +1,7 @@
 import { requireNativeModule, type EventSubscription } from 'expo';
 
-export type VpnState = 'disconnected' | 'connecting' | 'connected' | 'error';
+/** blocked: the kill switch holds the tunnel while the server cannot be reached. */
+export type VpnState = 'disconnected' | 'connecting' | 'connected' | 'blocked' | 'error';
 
 export interface VpnStatus {
   state: VpnState;
@@ -22,7 +23,18 @@ interface XrayVpnNative {
   /** Delays while the VPN is off (libXray starts its own short-lived instance). */
   ping(configs: string[], url: string, timeoutSeconds: number): Promise<number[]>;
   prepare(): Promise<boolean>;
-  start(config: string, title: string, target: string, appMode: AppMode, apps: string[]): void;
+  /** desktopMode is ignored on Android. */
+  start(
+    config: string,
+    title: string,
+    target: string,
+    appMode: AppMode,
+    apps: string[],
+    killSwitch: boolean,
+    desktopMode: 'proxy' | 'vpn',
+  ): void;
+  /** Applies to the running tunnel; turning it off while blocked takes the tunnel down. */
+  setKillSwitch(on: boolean): void;
   stop(): void;
   /** Running instance only: JSON [{tag, alive, delay, error}]. */
   observation(): Promise<string>;

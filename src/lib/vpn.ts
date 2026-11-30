@@ -34,7 +34,7 @@ export function useVpnStatus(): VpnStatus {
 }
 
 export function isActive(): boolean {
-  return status.state === 'connected' || status.state === 'connecting';
+  return status.state === 'connected' || status.state === 'connecting' || status.state === 'blocked';
 }
 
 /** The pinned server's outbound tag, or "" in automatic mode. */
@@ -63,6 +63,8 @@ export async function connect(): Promise<string | undefined> {
     currentTarget(),
     state.settings.appMode,
     state.settings.apps,
+    state.settings.killSwitch,
+    state.settings.desktopMode,
   );
   return geo ? undefined : t('geoUnavailable');
 }
