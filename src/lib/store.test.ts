@@ -1,3 +1,5 @@
+import { getState } from './store';
+
 jest.mock('xray-vpn', () => ({
   __esModule: true,
   default: {
@@ -6,8 +8,6 @@ jest.mock('xray-vpn', () => ({
     setItem: () => undefined,
   },
 }));
-
-import { getState } from './store';
 
 test('loads settings saved before the kill switch as off and the desktop mode as proxy', () => {
   const { settings } = getState();

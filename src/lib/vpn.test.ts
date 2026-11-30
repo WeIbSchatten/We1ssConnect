@@ -1,5 +1,7 @@
 import XrayVpn from 'xray-vpn';
 
+import { connect, isActive } from './vpn';
+
 jest.mock('xray-vpn', () => {
   const statusListeners: ((s: unknown) => void)[] = [];
   const saved = {
@@ -29,8 +31,6 @@ jest.mock('xray-vpn', () => {
     },
   };
 });
-
-import { connect, isActive } from './vpn';
 
 const native = XrayVpn as unknown as { start: jest.Mock; emit(s: unknown): void };
 
