@@ -110,7 +110,7 @@ jobs:
 
       - name: Test the VPN module
         working-directory: android
-        run: ./gradlew :xray-vpn:testReleaseUnitTest --no-daemon
+        run: ./gradlew :xray-vpn:testDebugUnitTest --no-daemon
 
       - name: Build release APK
         working-directory: android
