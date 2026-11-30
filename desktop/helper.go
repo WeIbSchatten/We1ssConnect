@@ -50,8 +50,8 @@ func (localEngine) Delay(url, tag string, ms int) (int64, error) {
 func (localEngine) Running() bool { return xraybridge.IsRunning() }
 
 var (
-	errDeclined = errors.New("administrator rights were not granted")
-	errNoPkexec = errors.New("pkexec is not installed")
+	errDeclined = errors.New("vpn-declined")
+	errNoPkexec = errors.New("vpn-no-pkexec")
 )
 
 // elevationError maps the elevation step's exit status: UAC's ERROR_CANCELLED, and pkexec's

@@ -12,11 +12,19 @@ type fakeEngine struct {
 	config, target string
 	starts, stops  int
 	startErr       error
+	startErrs      []error // consumed one per Start, before startErr
+	configs        []string
 }
 
 func (f *fakeEngine) Start(config, target string) error {
 	f.starts++
 	f.config, f.target = config, target
+	f.configs = append(f.configs, config)
+	if len(f.startErrs) > 0 {
+		err := f.startErrs[0]
+		f.startErrs = f.startErrs[1:]
+		return err
+	}
 	return f.startErr
 }
 func (f *fakeEngine) Stop() error                           { f.stops++; return nil }

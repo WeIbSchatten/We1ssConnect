@@ -156,3 +156,16 @@ func TestBlackholeConfigKeepsTheTunAndDropsEverything(t *testing.T) {
 		t.Errorf("routing kept: %v", r)
 	}
 }
+
+func TestIPv6FollowsTheSharedDNSQueryStrategy(t *testing.T) {
+	cases := map[string]bool{
+		`{"dns":{"queryStrategy":"UseIP"}}`:   true,
+		`{"dns":{"queryStrategy":"UseIPv4"}}`: false,
+		`{"outbounds":[]}`:                    false,
+	}
+	for phone, want := range cases {
+		if got := wantsIPv6(phone); got != want {
+			t.Errorf("%s: wantsIPv6 = %v, want %v", phone, got, want)
+		}
+	}
+}

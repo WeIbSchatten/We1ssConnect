@@ -209,6 +209,18 @@ jobs:
         shell: bash
         run: go vet ./... && go test ./...
 
+      - name: Fetch Wintun for VPN mode
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          mkdir -p desktop/build/windows/installer
+          curl -fsSL -o "$RUNNER_TEMP/wintun.zip" https://www.wintun.net/builds/wintun-0.14.1.zip
+          echo "07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51  $RUNNER_TEMP/wintun.zip" | sha256sum -c -
+          unzip -p "$RUNNER_TEMP/wintun.zip" wintun/bin/amd64/wintun.dll > desktop/build/windows/wintun.dll
+          test -s desktop/build/windows/wintun.dll
+          # Our installer script adds wintun.dll; Wails keeps an existing project.nsi.
+          cp desktop/installer/project.nsi desktop/build/windows/installer/project.nsi
+
       - name: Build
         working-directory: desktop
         run: |
