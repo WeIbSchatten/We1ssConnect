@@ -169,7 +169,7 @@ func (a *App) Start(config, title, target string) {
 
 func (a *App) connect(config, target string) error {
 	a.disconnectCore()
-	desktop, err := desktopConfig(config, filepath.Join(a.dir, "geo"))
+	desktop, err := desktopConfig(config, filepath.Join(a.dir, "geo"), configOptions{Mode: "proxy", GOOS: runtime.GOOS})
 	if err != nil {
 		return err
 	}

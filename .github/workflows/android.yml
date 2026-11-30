@@ -204,6 +204,11 @@ jobs:
       - name: Export the screens
         run: npm run desktop:web
 
+      - name: Test the desktop app
+        working-directory: desktop
+        shell: bash
+        run: go vet ./... && go test ./...
+
       - name: Build
         working-directory: desktop
         run: |
