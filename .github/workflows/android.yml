@@ -108,6 +108,10 @@ jobs:
       - name: Generate the native project
         run: npx expo prebuild --platform android --no-install --clean
 
+      - name: Test the VPN module
+        working-directory: android
+        run: ./gradlew :xray-vpn:testReleaseUnitTest --no-daemon
+
       - name: Build release APK
         working-directory: android
         run: ./gradlew assembleRelease --no-daemon
