@@ -1,10 +1,12 @@
 // We1ssConnect for Windows and Linux: the phone app's interface (exported for the web
-// by Expo) in a Wails window, with Xray-core running in this process as a local proxy.
+// by Expo) in a Wails window. Xray runs in this process as a local proxy, or in an
+// elevated copy of it (--tun-helper) with a system-wide TUN in VPN mode.
 package main
 
 import (
 	"embed"
 	"log"
+	"os"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
@@ -20,6 +22,10 @@ var assets embed.FS
 var icon []byte
 
 func main() {
+	// The elevated copy started for VPN mode runs only Xray and never opens a window.
+	if len(os.Args) > 1 && os.Args[1] == "--tun-helper" {
+		os.Exit(runHelper(os.Args[2:]))
+	}
 	app, err := NewApp()
 	if err != nil {
 		log.Fatal(err)

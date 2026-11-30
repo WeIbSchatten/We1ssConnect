@@ -22,7 +22,7 @@ class VpnTileService : TileService() {
 
   override fun onClick() {
     when (XrayVpnService.state) {
-      XrayVpnService.State.CONNECTED, XrayVpnService.State.CONNECTING -> XrayVpnService.stop(this)
+      XrayVpnService.State.CONNECTED, XrayVpnService.State.CONNECTING, XrayVpnService.State.BLOCKED -> XrayVpnService.stop(this)
       else -> {
         val last = XrayVpnService.lastRequest(this)
         // Without a saved connection or the VPN permission the app has to ask first.
@@ -45,7 +45,7 @@ class VpnTileService : TileService() {
   private fun refresh() {
     val tile = qsTile ?: return
     tile.state = when (XrayVpnService.state) {
-      XrayVpnService.State.CONNECTED, XrayVpnService.State.CONNECTING -> Tile.STATE_ACTIVE
+      XrayVpnService.State.CONNECTED, XrayVpnService.State.CONNECTING, XrayVpnService.State.BLOCKED -> Tile.STATE_ACTIVE
       else -> Tile.STATE_INACTIVE
     }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) tile.subtitle = XrayVpnService.title

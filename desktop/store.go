@@ -10,6 +10,9 @@ import (
 // Set while the system proxy points at us, so a crash is cleaned up on the next start.
 const proxyFlagKey = "native.systemProxy"
 
+// Set while the elevated helper runs, so the next start can tell it died with the app.
+const helperFlagKey = "native.tunHelper"
+
 // store is the desktop stand-in for the phone's SharedPreferences: one JSON file.
 type store struct {
 	mu   sync.Mutex

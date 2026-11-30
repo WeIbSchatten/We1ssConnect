@@ -34,7 +34,7 @@ export function useVpnStatus(): VpnStatus {
 }
 
 export function isActive(): boolean {
-  return status.state === 'connected' || status.state === 'connecting';
+  return status.state === 'connected' || status.state === 'connecting' || status.state === 'blocked';
 }
 
 /** The pinned server's outbound tag, or "" in automatic mode. */
@@ -63,8 +63,24 @@ export async function connect(): Promise<string | undefined> {
     currentTarget(),
     state.settings.appMode,
     state.settings.apps,
+    state.settings.killSwitch,
+    state.settings.desktopMode,
   );
   return geo ? undefined : t('geoUnavailable');
+}
+
+/** The desktop reports VPN mode problems as codes; everything else is already a message. */
+export function vpnErrorText(error: string): string {
+  switch (error) {
+    case 'vpn-declined':
+      return t('vpnModeDeclined');
+    case 'vpn-no-pkexec':
+      return t('vpnModeNoPkexec');
+    case 'vpn-stale':
+      return t('vpnStale');
+    default:
+      return error;
+  }
 }
 
 export function disconnect(): void {

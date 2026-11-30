@@ -123,8 +123,17 @@ class XrayVpnModule : Module() {
       }
     }
 
-    Function("start") { config: String, title: String, target: String, appMode: String, apps: List<String> ->
-      XrayVpnService.start(context, XrayVpnService.Request(config, target, appMode, apps), title)
+    // desktopMode is the desktop's proxy / VPN choice; the phone is always a VPN.
+    Function("start") { config: String, title: String, target: String, appMode: String, apps: List<String>, killSwitch: Boolean, _: String ->
+      XrayVpnService.start(context, XrayVpnService.Request(config, target, appMode, apps, killSwitch), title)
+    }
+
+    Function("setKillSwitch") { on: Boolean ->
+      XrayVpnService.setKillSwitch(context, on)
+    }
+
+    Function("openVpnSettings") {
+      context.startActivity(Intent(Settings.ACTION_VPN_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     // Live data from the running instance; each throws when nothing runs.

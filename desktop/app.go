@@ -38,6 +38,8 @@ type App struct {
 	dir   string
 	store *store
 
+	sess *session
+
 	mu     sync.Mutex
 	status Status
 	// Set by the tray's Quit: only then does closing the window exit the app.
@@ -57,7 +59,68 @@ func NewApp() (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &App{dir: dir, store: s, status: Status{State: "disconnected"}}, nil
+	a := &App{dir: dir, store: s, status: Status{State: "disconnected"}}
+	a.sess = &session{
+		setStatus: a.setStatus,
+		proxy:     a.systemProxy,
+		local:     localEngine{},
+		launch: func() (engine, error) {
+			h, err := launchHelper(dir)
+			if err != nil {
+				return nil, err
+			}
+			a.store.set(helperFlagKey, "on")
+			return &trackedHelper{helperEngine: h, done: func() { a.store.set(helperFlagKey, "") }}, nil
+		},
+		configFor: func(phone, mode string) (string, error) {
+			opt := configOptions{Mode: mode, GOOS: runtime.GOOS, IPv6: wantsIPv6(phone), ResolvedDNS: resolvedManagesDNS()}
+			if mode == "vpn" && runtime.GOOS == "linux" && !opt.ResolvedDNS && a.ctx != nil {
+				wruntime.EventsEmit(a.ctx, "warning", "dnsMayLeak")
+			}
+			return desktopConfig(phone, filepath.Join(dir, "geo"), opt)
+		},
+		probeEvery: 5 * time.Second,
+	}
+	return a, nil
+}
+
+// systemProxy switches the system proxy and remembers it, so a crash can be cleaned up.
+func (a *App) systemProxy(on bool) error {
+	if !on && a.store.get(proxyFlagKey) != "on" {
+		return nil
+	}
+	if err := setSystemProxy(on); err != nil {
+		return err
+	}
+	flag := ""
+	if on {
+		flag = "on"
+	}
+	a.store.set(proxyFlagKey, flag)
+	return nil
+}
+
+// trackedHelper clears the helper flag once the helper was told to stop.
+type trackedHelper struct {
+	*helperEngine
+	done func()
+}
+
+func (t *trackedHelper) Stop() error {
+	err := t.helperEngine.Stop()
+	t.done()
+	return err
+}
+
+// wantsIPv6 reads the shared config's choice: its DNS asks for AAAA records only with IPv6 on.
+func wantsIPv6(phone string) bool {
+	var c struct {
+		DNS struct {
+			QueryStrategy string `json:"queryStrategy"`
+		} `json:"dns"`
+	}
+	_ = json.Unmarshal([]byte(phone), &c)
+	return c.DNS.QueryStrategy == "UseIP"
 }
 
 func (a *App) startup(ctx context.Context) {
@@ -66,6 +129,13 @@ func (a *App) startup(ctx context.Context) {
 	if a.store.get(proxyFlagKey) == "on" {
 		_ = setSystemProxy(false)
 		a.store.set(proxyFlagKey, "")
+	}
+	// A helper that never got Stop died with the app; on Linux its DNS takeover may remain.
+	if a.store.get(helperFlagKey) == "on" {
+		a.store.set(helperFlagKey, "")
+		if runtime.GOOS == "linux" {
+			a.setStatus("error", errors.New("vpn-stale"))
+		}
 	}
 	a.startTray()
 }
@@ -154,69 +224,86 @@ func (a *App) ServerPing(targetsJSON string, timeoutMs int) ([]int64, error) {
 	return measure(targets, time.Duration(timeoutMs)*time.Millisecond), nil
 }
 
-// Start runs Xray as a local SOCKS/HTTP proxy and points the system proxy at it.
-func (a *App) Start(config, title, target string) {
-	go func() {
-		a.setStatus("connecting", nil)
-		if err := a.connect(config, target); err != nil {
-			a.disconnectCore()
-			a.setStatus("error", err)
-			return
-		}
-		a.setStatus("connected", nil)
-	}()
-}
-
-func (a *App) connect(config, target string) error {
-	a.disconnectCore()
-	desktop, err := desktopConfig(config, filepath.Join(a.dir, "geo"))
-	if err != nil {
-		return err
+// Start connects in proxy mode (local SOCKS/HTTP and the system proxy) or VPN mode (a TUN
+// run by the elevated helper, where the kill switch applies).
+func (a *App) Start(config, title, target, mode string, killSwitch bool) {
+	if mode != "vpn" {
+		mode = "proxy"
 	}
-	if err := xraybridge.Start(desktop); err != nil {
-		return err
-	}
-	if target != "" {
-		if err := xraybridge.SetBalancerTarget(balancerTag, target); err != nil {
-			return err
-		}
-	}
-	if err := setSystemProxy(true); err != nil {
-		return fmt.Errorf("system proxy: %w", err)
-	}
-	a.store.set(proxyFlagKey, "on")
-	return nil
-}
-
-func (a *App) disconnectCore() {
-	if a.store.get(proxyFlagKey) == "on" {
-		_ = setSystemProxy(false)
-		a.store.set(proxyFlagKey, "")
-	}
-	_ = xraybridge.Stop()
+	go a.sess.start(config, target, mode, killSwitch)
 }
 
 func (a *App) disconnect() {
-	if xraybridge.IsRunning() || a.Status().State != "disconnected" {
-		a.disconnectCore()
-		a.setStatus("disconnected", nil)
+	if a.sess.current() != nil || a.Status().State != "disconnected" {
+		a.sess.stop()
 	}
 }
 
 func (a *App) Stop() { a.disconnect() }
 
-func (a *App) Observation() (string, error) { return xraybridge.Observation() }
+func (a *App) KillSwitch(on bool) { a.sess.setKillSwitch(on) }
 
-func (a *App) BalancerTarget() (string, error) { return xraybridge.BalancerTarget(balancerTag) }
-
-func (a *App) SetTarget(target string) error {
-	return xraybridge.SetBalancerTarget(balancerTag, target)
+// VPNModeAvailable says whether this computer can run VPN mode, and why not.
+func (a *App) VPNModeAvailable() map[string]any {
+	if runtime.GOOS == "linux" && !pkexecAvailable() {
+		return map[string]any{"ok": false, "reason": errNoPkexec.Error()}
+	}
+	return map[string]any{"ok": true, "reason": ""}
 }
 
-func (a *App) Traffic() (string, error) { return xraybridge.Traffic() }
+var errNotConnected = errors.New("not connected")
 
+func (a *App) running() (engine, error) {
+	if e := a.sess.current(); e != nil {
+		return e, nil
+	}
+	return nil, errNotConnected
+}
+
+func (a *App) Observation() (string, error) {
+	e, err := a.running()
+	if err != nil {
+		return "", err
+	}
+	return e.Observation()
+}
+
+func (a *App) BalancerTarget() (string, error) {
+	e, err := a.running()
+	if err != nil {
+		return "", err
+	}
+	return e.BalancerTarget()
+}
+
+func (a *App) SetTarget(target string) error { return a.sess.setTarget(target) }
+
+func (a *App) Traffic() (string, error) {
+	e, err := a.running()
+	if err != nil {
+		return "", err
+	}
+	return e.Traffic()
+}
+
+// HTTPGet goes through the tunnel: through Xray's own client in proxy mode, and through the
+// system's routes (which lead into the TUN) in VPN mode.
 func (a *App) HTTPGet(url string, timeoutMs int) (string, error) {
-	return xraybridge.HTTPGet(url, "", timeoutMs)
+	e := a.sess.current()
+	if e == nil {
+		return "", errNotConnected
+	}
+	if _, local := e.(localEngine); local {
+		return xraybridge.HTTPGet(url, "", timeoutMs)
+	}
+	c := &http.Client{Timeout: time.Duration(timeoutMs) * time.Millisecond}
+	res, err := c.Get(url)
+	if err != nil {
+		return "", err
+	}
+	defer res.Body.Close()
+	b, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	return string(b), err
 }
 
 // FetchResult carries what the subscription code reads from a response.

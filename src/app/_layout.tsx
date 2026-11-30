@@ -43,6 +43,7 @@ export default function RootLayout() {
         <Stack.Screen name="rules" options={{ title: t('rules') }} />
         <Stack.Screen name="profile" options={{ title: t('subscription') }} />
         <Stack.Screen name="scan" options={{ title: t('scanQr') }} />
+        <Stack.Screen name="help" options={{ title: t('help') }} />
       </Stack>
       <DialogHost />
     </>
