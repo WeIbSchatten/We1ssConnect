@@ -4,6 +4,13 @@ The full history with details is in the documentation:
 [русский](https://weibschatten.github.io/We1ssConnect/ru/docs/help/history/) ·
 [English](https://weibschatten.github.io/We1ssConnect/docs/help/history/).
 
+## 1.11.5
+
+- Kill switch (Settings → Protection, off by default): when the server is lost, traffic does not go around the VPN; the internet is blocked and the app shows "No connection to the server — internet blocked" with Disconnect and Reconnect until the server answers again.
+- Computer: a new VPN mode next to the system proxy (still the default). Every program goes through the server, not only browsers; it needs administrator rights on connect (UAC on Windows, pkexec on Linux). The kill switch works in this mode.
+- Android: switching servers no longer drops the tunnel for a moment; Settings link to the system option "Block connections without VPN".
+- A Help screen in Settings explains the modes and the kill switch.
+
 ## 1.11.4
 
 - OpenWrt: the service is controlled like in podkop. Start, Stop and Restart run or stop the tunnel now; autostart at boot is a separate switch on Diagnostics, with a large Start button on the overview and the service state on every page. A stopped tunnel stays stopped when settings change or lists refresh. New commands: `we1ssconnect start|stop|restart|enable|disable`.
