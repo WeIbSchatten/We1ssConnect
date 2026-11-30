@@ -23,32 +23,25 @@ class KillSwitchPolicyTest {
   @Test
   fun threeFailuresBlock() {
     val p = KillSwitchPolicy.Probe()
-    assertNull(p.record(false, killSwitch = true))
-    assertNull(p.record(false, killSwitch = true))
-    assertEquals(KillSwitchPolicy.ProbeState.BLOCKED, p.record(false, killSwitch = true))
+    assertNull(p.record(false))
+    assertNull(p.record(false))
+    assertEquals(KillSwitchPolicy.ProbeState.BLOCKED, p.record(false))
   }
 
   @Test
   fun twoFailuresThenSuccessChangeNothing() {
     val p = KillSwitchPolicy.Probe()
-    p.record(false, killSwitch = true)
-    p.record(false, killSwitch = true)
-    assertNull(p.record(true, killSwitch = true))
-    assertNull(p.record(false, killSwitch = true))
+    p.record(false)
+    p.record(false)
+    assertNull(p.record(true))
+    assertNull(p.record(false))
   }
 
   @Test
   fun firstSuccessAfterBlockedReconnects() {
     val p = KillSwitchPolicy.Probe()
-    repeat(3) { p.record(false, killSwitch = true) }
-    assertNull(p.record(false, killSwitch = true))
-    assertEquals(KillSwitchPolicy.ProbeState.CONNECTED, p.record(true, killSwitch = true))
-  }
-
-  @Test
-  fun threeFailuresWithoutKillSwitchIsError() {
-    val p = KillSwitchPolicy.Probe()
-    repeat(2) { p.record(false, killSwitch = false) }
-    assertEquals(KillSwitchPolicy.ProbeState.ERROR, p.record(false, killSwitch = false))
+    repeat(3) { p.record(false) }
+    assertNull(p.record(false))
+    assertEquals(KillSwitchPolicy.ProbeState.CONNECTED, p.record(true))
   }
 }
