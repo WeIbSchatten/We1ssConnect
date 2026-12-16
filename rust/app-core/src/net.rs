@@ -20,27 +20,28 @@ pub fn client(version: &str) -> Result<Client> {
     let builder = Client::builder()
         .user_agent(format!("We1ssConnect/{version}"))
         .connect_timeout(Duration::from_secs(15));
-    #[cfg(target_os = "android")]
-    let builder = builder.use_preconfigured_tls(roots::tls(roots::android())?);
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    let builder = builder.use_preconfigured_tls(roots::tls(roots::system())?);
     Ok(builder.build()?)
 }
 
-/// The authorities Android trusts. rustls looks for them only where Linux keeps them, and without
-/// any it refuses every server.
-#[cfg(any(target_os = "android", test))]
+/// The authorities a phone trusts. rustls does not look for them where Android keeps them and cannot
+/// ask iOS, and without any it refuses every server.
+#[cfg(any(target_os = "android", target_os = "ios", test))]
 mod roots {
+    #[cfg(not(target_os = "ios"))]
     use std::path::Path;
     use std::sync::Arc;
 
-    use rustls::pki_types::CertificateDer;
-    use rustls::pki_types::pem::PemObject;
+    #[cfg(not(target_os = "ios"))]
+    use rustls::pki_types::{CertificateDer, pem::PemObject};
     use rustls::{ClientConfig, RootCertStore};
 
     use crate::error::{AppError, Result};
 
     /// Newer systems update theirs in the first folder.
     #[cfg(target_os = "android")]
-    pub fn android() -> RootCertStore {
+    pub fn system() -> RootCertStore {
         ["/apex/com.android.conscrypt/cacerts", "/system/etc/security/cacerts"]
             .into_iter()
             .map(|folder| read(folder.as_ref()))
@@ -48,7 +49,14 @@ mod roots {
             .unwrap_or_else(RootCertStore::empty)
     }
 
+    /// iOS does not list its own: Mozilla's list, as of the build.
+    #[cfg(target_os = "ios")]
+    pub fn system() -> RootCertStore {
+        webpki_roots::TLS_SERVER_ROOTS.iter().cloned().collect()
+    }
+
     /// Skips what rustls cannot use: a vendor's odd certificate must not stop the app.
+    #[cfg(not(target_os = "ios"))]
     pub fn read(folder: &Path) -> RootCertStore {
         let files = std::fs::read_dir(folder).into_iter().flatten().flatten();
         let found = files.filter_map(|f| CertificateDer::from_pem_slice(&std::fs::read(f.path()).ok()?).ok());

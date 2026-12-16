@@ -1,5 +1,5 @@
-//! The app on a phone. The VPN service, its notification and the tile are Kotlin, because Android
-//! starts them without the app; this side decides what they run.
+//! The app on a phone. The VPN itself is Kotlin on Android and Swift on iOS, because the system
+//! starts it without the app; this side decides what it runs.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -19,8 +19,8 @@ use serde_json::{Value, json};
 const PING_MS: u64 = 3000;
 const FETCH_MS: u64 = 8000;
 
-/// The Kotlin side. `ask` blocks, some questions for as long as the user thinks.
-pub trait Android: Send + Sync + 'static {
+/// The part in the system's own language. `ask` blocks, some questions for as long as the user thinks.
+pub trait Native: Send + Sync + 'static {
     /// The answer is `{"ok": value}` or `{"error": {"code", "message"}}`.
     fn ask(&self, question: &str, args: &str) -> Result<String>;
     fn event(&self, name: &str, data: &str);
@@ -40,25 +40,25 @@ fn read<T: DeserializeOwned>(raw: &str) -> Result<T> {
     }
 }
 
-/// Questions to the Kotlin side from async code.
+/// Questions to the native side from async code.
 #[derive(Clone)]
-pub struct Kotlin(pub Arc<dyn Android>);
+pub struct Asker(pub Arc<dyn Native>);
 
-impl Kotlin {
+impl Asker {
     async fn ask<T: DeserializeOwned>(&self, question: &'static str, args: Value) -> Result<T> {
-        let android = self.0.clone();
-        let asked = tokio::task::spawn_blocking(move || android.ask(question, &args.to_string()));
+        let native = self.0.clone();
+        let asked = tokio::task::spawn_blocking(move || native.ask(question, &args.to_string()));
         read(&asked.await.map_err(AppError::other)??)
     }
 }
 
-impl ShareLinks for Kotlin {
+impl ShareLinks for Asker {
     async fn convert(&self, text: &str) -> Result<Value> {
         self.ask("convert", json!({"text": text})).await
     }
 }
 
-impl Tools for Kotlin {
+impl Tools for Asker {
     async fn share_link(&self, outbound: Value) -> Result<String> {
         let config = json!({"outbounds": [outbound]}).to_string();
         let links: String = self.ask("share_links", json!({"config": config})).await?;
@@ -77,7 +77,7 @@ impl Tools for Kotlin {
     }
 }
 
-/// What the Kotlin side knows about this phone.
+/// What the native side knows about this phone.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Device {
@@ -89,16 +89,16 @@ pub struct Device {
 }
 
 pub struct Phone {
-    kotlin: Kotlin,
+    native: Asker,
     device: Device,
     /// The newest connect or disconnect the user asked for.
     requests: AtomicU64,
 }
 
 impl Phone {
-    pub fn new(android: Arc<dyn Android>, device: Device) -> Self {
+    pub fn new(native: Arc<dyn Native>, device: Device) -> Self {
         Self {
-            kotlin: Kotlin(android),
+            native: Asker(native),
             device,
             requests: AtomicU64::new(0),
         }
@@ -119,7 +119,7 @@ fn title(choice: &Choice) -> String {
 }
 
 impl Platform for Phone {
-    type Tools = Kotlin;
+    type Tools = Asker;
 
     fn asset(&self) -> String {
         format!("{}.apk", self.device.abi)
@@ -130,16 +130,16 @@ impl Platform for Phone {
     }
 
     fn emit(&self, event: &str, data: Value) {
-        self.kotlin.0.event(event, &data.to_string());
+        self.native.0.event(event, &data.to_string());
     }
 
-    async fn tools(&self) -> Result<Kotlin> {
-        Ok(self.kotlin.clone())
+    async fn tools(&self) -> Result<Asker> {
+        Ok(self.native.clone())
     }
 
     /// The service's own word: it may run since before the app was opened.
     fn status(&self) -> Status {
-        let status = self.kotlin.0.ask("status", "null").and_then(|raw| read(&raw));
+        let status = self.native.0.ask("status", "null").and_then(|raw| read(&raw));
         status.unwrap_or_else(|err| Status {
             state: ConnectionState::Error,
             error: Some(err.message),
@@ -147,7 +147,7 @@ impl Platform for Phone {
     }
 
     async fn allow(&self) -> Result<()> {
-        if self.kotlin.ask("allow_vpn", Value::Null).await? {
+        if self.native.ask("allow_vpn", Value::Null).await? {
             Ok(())
         } else {
             Err(AppError::new("vpn_denied", "no permission for a VPN"))
@@ -171,49 +171,49 @@ impl Platform for Phone {
             "apps": settings.apps,
             "killSwitch": settings.kill_switch,
         });
-        self.kotlin.ask("start", request).await
+        self.native.ask("start", request).await
     }
 
     async fn stop(&self) -> Result<()> {
         self.reserve();
-        self.kotlin.ask("stop", Value::Null).await
+        self.native.ask("stop", Value::Null).await
     }
 
     async fn set_target(&self, choice: &Choice) -> Result<bool> {
         let args = json!({"target": choice.target, "title": title(choice)});
-        self.kotlin.ask("set_target", args).await
+        self.native.ask("set_target", args).await
     }
 
     /// The tile and "Always-on VPN" connect without the app, with what the service remembers.
     async fn forget_connection(&self) -> Result<()> {
-        self.kotlin.ask("forget_connection", Value::Null).await
+        self.native.ask("forget_connection", Value::Null).await
     }
 
     async fn set_kill_switch(&self, on: bool) -> Result<()> {
-        self.kotlin.ask("set_kill_switch", json!({"on": on})).await
+        self.native.ask("set_kill_switch", json!({"on": on})).await
     }
 
     async fn traffic(&self) -> Result<Value> {
-        self.kotlin.ask("traffic", Value::Null).await
+        self.native.ask("traffic", Value::Null).await
     }
 
     async fn observation(&self) -> Result<Value> {
-        self.kotlin.ask("observation", Value::Null).await
+        self.native.ask("observation", Value::Null).await
     }
 
     async fn balancer_target(&self) -> Result<String> {
-        self.kotlin.ask("balancer_target", Value::Null).await
+        self.native.ask("balancer_target", Value::Null).await
     }
 
     /// The app itself is outside the tunnel, so Xray makes the request.
     async fn fetch(&self, _client: &Client, url: &str) -> Result<String> {
-        self.kotlin.ask("fetch", json!({"url": url, "ms": FETCH_MS})).await
+        self.native.ask("fetch", json!({"url": url, "ms": FETCH_MS})).await
     }
 
     async fn server_pings(&self, targets: Vec<Option<Endpoint>>) -> Vec<i64> {
         let count = targets.len();
         let asked = self
-            .kotlin
+            .native
             .ask("server_pings", json!({"targets": targets, "ms": PING_MS}));
         asked.await.unwrap_or_else(|_| vec![-1; count])
     }
@@ -228,6 +228,6 @@ impl Platform for Phone {
     }
 
     async fn install(&self, file: &Path) -> Result<()> {
-        self.kotlin.ask("install", json!({"file": file})).await
+        self.native.ask("install", json!({"file": file})).await
     }
 }
