@@ -12,7 +12,7 @@ import { column } from '@/lib/layout';
 import { updateGeo } from '@/lib/geo';
 import { formatDate, lang, t } from '@/lib/i18n';
 import type { StylePreset } from '@/lib/palettes';
-import { updateSettings, useStore } from '@/lib/store';
+import { saved, updateSettings, useStore } from '@/lib/store';
 import { usePalette } from '@/lib/theme';
 import type { DesktopMode, DnsProvider, Language, PingMode, Settings as SettingsType, ThemeMode } from '@/lib/types';
 import { checkForUpdate, useUpdater } from '@/lib/updater';
@@ -35,9 +35,11 @@ export default function Settings() {
   function setLanguage(v: Language) {
     if (v === lang) return;
     updateSettings({ language: v });
-    XrayVpn.setItem('native.language', v);
+    XrayVpn.setLanguage(v);
     // Every screen reads the language once, so the app starts over in the new one.
-    reloadAppAsync().catch(() => alert(t('language'), t('restartHint')));
+    saved()
+      .then(() => reloadAppAsync())
+      .catch(() => alert(t('language'), t('restartHint')));
   }
 
   function onCheck() {
@@ -280,6 +282,9 @@ export default function Settings() {
       </Card>
       <Card style={[styles.group, { marginTop: 12 }]}>
         <Row first icon="help-circle-outline" title={t('help')} onPress={() => router.push('/help')} />
+        {XrayVpn.shareLog && (
+          <Row icon="document-text-outline" title={t('shareLog')} subtitle={t('shareLogHint')} onPress={XrayVpn.shareLog} />
+        )}
         <Row
           icon="book-outline"
           title={t('docs')}

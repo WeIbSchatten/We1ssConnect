@@ -1,0 +1,256 @@
+{
+  "log": {
+    "loglevel": "warning"
+  },
+  "stats": {},
+  "policy": {
+    "system": {
+      "statsOutboundUplink": true,
+      "statsOutboundDownlink": true
+    }
+  },
+  "dns": {
+    "servers": [
+      {
+        "address": "77.88.8.8",
+        "domains": [
+          "domain:ru",
+          "domain:su",
+          "domain:xn--p1ai"
+        ],
+        "skipFallback": true
+      },
+      "https://1.1.1.1/dns-query"
+    ],
+    "queryStrategy": "UseIP"
+  },
+  "inbounds": [
+    {
+      "tag": "tun-in",
+      "protocol": "tun",
+      "port": 0,
+      "settings": {
+        "name": "We1ssConnect",
+        "mtu": 1500,
+        "gateway": [
+          "172.19.0.1/30",
+          "fdfe:dcba:9876::1/126"
+        ],
+        "dns": [
+          "172.19.0.2"
+        ],
+        "autoSystemRoutingTable": [
+          "0.0.0.0/0",
+          "::/0"
+        ],
+        "autoSystemDnsToGateway": true
+      }
+    }
+  ],
+  "outbounds": [
+    {
+      "protocol": "vless",
+      "settings": {
+        "address": "a.example",
+        "port": 443,
+        "id": "11111111-2222-4333-8444-000000000001",
+        "encryption": "none",
+        "flow": "xtls-rprx-vision"
+      },
+      "streamSettings": {
+        "network": "raw",
+        "security": "reality",
+        "realitySettings": {
+          "fingerprint": "chrome",
+          "serverName": "a.example",
+          "password": "xTmmCwxH6dcCvSGbzLo3JL4KQrRUXPB0-cEJN_TXbSM",
+          "shortId": "ab"
+        },
+        "sockopt": {
+          "dialerProxy": "fragment"
+        }
+      },
+      "tag": "s-0"
+    },
+    {
+      "protocol": "vless",
+      "settings": {
+        "address": "a.example",
+        "port": 443,
+        "id": "11111111-2222-4333-8444-000000000001",
+        "encryption": "none"
+      },
+      "streamSettings": {
+        "network": "xhttp",
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "a.example"
+        },
+        "xhttpSettings": {
+          "path": "/x"
+        },
+        "sockopt": {
+          "dialerProxy": "fragment"
+        }
+      },
+      "tag": "s-1"
+    },
+    {
+      "protocol": "trojan",
+      "settings": {
+        "address": "a.example",
+        "port": 443,
+        "password": "p"
+      },
+      "streamSettings": {
+        "network": "ws",
+        "security": "tls",
+        "tlsSettings": {
+          "serverName": "a.example"
+        },
+        "sockopt": {
+          "dialerProxy": "fragment"
+        }
+      },
+      "tag": "s-2",
+      "mux": {
+        "enabled": true,
+        "concurrency": 8,
+        "xudpConcurrency": 8,
+        "xudpProxyUDP443": "reject"
+      }
+    },
+    {
+      "protocol": "shadowsocks",
+      "settings": {
+        "address": "a.example",
+        "port": 8388,
+        "method": "aes-256-gcm",
+        "password": "p"
+      },
+      "tag": "s-3",
+      "mux": {
+        "enabled": true,
+        "concurrency": 8,
+        "xudpConcurrency": 8,
+        "xudpProxyUDP443": "reject"
+      }
+    },
+    {
+      "tag": "direct",
+      "protocol": "freedom"
+    },
+    {
+      "tag": "block",
+      "protocol": "blackhole"
+    },
+    {
+      "tag": "dns-out",
+      "protocol": "dns"
+    },
+    {
+      "tag": "fragment",
+      "protocol": "freedom",
+      "settings": {
+        "fragment": {
+          "packets": "tlshello",
+          "length": "100-200",
+          "interval": "10-20"
+        }
+      }
+    }
+  ],
+  "observatory": {
+    "subjectSelector": [
+      "s-"
+    ],
+    "probeUrl": "https://www.gstatic.com/generate_204",
+    "probeInterval": "30s",
+    "enableConcurrency": true
+  },
+  "routing": {
+    "domainStrategy": "IPIfNonMatch",
+    "balancers": [
+      {
+        "tag": "main",
+        "selector": [
+          "s-"
+        ],
+        "strategy": {
+          "type": "roundrobin"
+        },
+        "fallbackTag": "s-0"
+      }
+    ],
+    "rules": [
+      {
+        "type": "field",
+        "inboundTag": [
+          "tun-in"
+        ],
+        "port": "53",
+        "outboundTag": "dns-out"
+      },
+      {
+        "type": "field",
+        "ip": [
+          "10.0.0.0/8",
+          "100.64.0.0/10",
+          "127.0.0.0/8",
+          "169.254.0.0/16",
+          "172.16.0.0/12",
+          "192.168.0.0/16",
+          "fc00::/7",
+          "fe80::/10",
+          "::1/128"
+        ],
+        "outboundTag": "direct"
+      },
+      {
+        "type": "field",
+        "domain": [
+          "keyword:tracker"
+        ],
+        "outboundTag": "block"
+      },
+      {
+        "type": "field",
+        "domain": [
+          "domain:example.com"
+        ],
+        "balancerTag": "main"
+      },
+      {
+        "type": "field",
+        "ip": [
+          "10.20.0.0/16"
+        ],
+        "outboundTag": "direct"
+      },
+      {
+        "type": "field",
+        "domain": [
+          "domain:ru",
+          "domain:su",
+          "domain:xn--p1ai"
+        ],
+        "outboundTag": "direct"
+      },
+      {
+        "type": "field",
+        "ip": [
+          "77.88.8.8"
+        ],
+        "outboundTag": "direct"
+      },
+      {
+        "type": "field",
+        "network": "tcp,udp",
+        "balancerTag": "main"
+      }
+    ]
+  },
+  "env": {
+    "xray.location.asset": "/geo"
+  }
+}

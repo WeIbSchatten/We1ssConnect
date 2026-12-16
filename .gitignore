@@ -9,6 +9,7 @@ dist/
 modules/xray-vpn/android/libs/
 expo-env.d.ts
 .DS_Store
-desktop/build/bin/
-desktop/build/windows/
-desktop/build/darwin/
+# Leftovers of the app before 1.13, which lived in desktop/.
+/desktop/
+modules/xray-vpn/android/src/main/jniLibs/
+modules/xray-vpn/android/build/

@@ -6,18 +6,30 @@ description: "Проверки:"
 ## Устройство
 
 ```
-src/                 интерфейс: React Native + Expo Router
+src/                 интерфейс: React Native + Expo Router, на телефоне и в окне на компьютере
   app/               экраны (вкладки, добавление, приложения, QR)
-  lib/               конфиг Xray, подписки, хранилище, обновления, живые данные
-modules/xray-vpn/    локальный модуль Expo на Kotlin
-  XrayVpnService     VpnService: TUN, правила приложений, уведомление
-  XrayVpnModule      мост к JS: запуск, пинг, приложения, правила, обновления
+  lib/               то, что нужно экранам поверх команд на Rust
+modules/xray-vpn/    путь к Rust (bridge.ts, bridge.web.ts) и часть на Kotlin
+  XrayVpnService     VpnService: TUN, правила приложений, уведомление, kill switch
+  AppHost            то, о чём Rust просит Android
   VpnTileService     плитка в быстрых настройках
-core/                пакет Go xraybridge: Xray внутри приложения
+core/                пакет Go xraybridge: Xray внутри приложения на телефоне
+  cmd/we1ssconnect-core   Xray отдельным процессом для компьютера
+rust/                логика приложения
+  app-core/          команды, состояние, подписки, вход, правила и конфиг Xray
+  mobile/            те же команды для Android, через JNI
+  engine/            процесс с Xray на компьютере, сеанс, kill switch, задержки
+  desktop/           окно Tauri, трей, системный прокси, установщик
 scripts/             сборка ядра и проверка на эмуляторе
-docs/                этот сайт (docsify)
+docs/                этот сайт
 ```
 
+- **Логика.** Все решения принимаются на Rust (`rust/app-core/src/app.rs`), одинаково на телефоне и
+  компьютере; экраны отправляют команды и рисуют. Они не получают токены устройств, а серверы
+  профиля компании не получают вовсе.
+- **Что осталось на Kotlin.** VPN-службу запускает сам Android: из плитки, после перезагрузки, как
+  «Постоянный VPN». Окна приложения в этот момент нет, поэтому служба умеет вернуть последнее
+  подключение без Rust.
 - **Туннель.** `XrayVpnService` открывает TUN и передаёт дескриптор во входящий `tun` самого
   Xray через `env.xray.tun.fd`, поэтому отдельного tun2socks нет. Само приложение исключено из
   туннеля.
@@ -31,11 +43,22 @@ docs/                этот сайт (docsify)
 - **Правила.** `geoip.dat` и `geosite.dat` скачиваются в `files/geo`, путь передаётся через
   `xray.location.asset`.
 
+## Настольная версия
+
+Экраны те же, что на телефоне (`npm run desktop:web`), в окне Tauri, и команды те же.
+
+- **Xray** работает в отдельном процессе `we1ssconnect-core`: приложение говорит с ним по HTTP на
+  127.0.0.1 с одноразовым токеном. В режиме VPN второй такой процесс запускается с правами
+  администратора и принимает только конфиг с TUN.
+- **Эталоны.** `rust/fixtures/config.json` снят с версии 1.11.5: логика на Rust обязана строить тот
+  же конфиг.
+
 ## Сборка
 
 ```bash
 npm ci
 scripts/build-libxray.sh             # нужны Go, Android SDK и NDK
+scripts/build-rust-android.sh        # нужны Rust с целями для Android и cargo-ndk
 npx expo prebuild --platform android
 cd android && ./gradlew assembleRelease
 ```
@@ -45,7 +68,11 @@ cd android && ./gradlew assembleRelease
 ```bash
 npx tsc --noEmit && npx expo lint && npx jest --ci
 (cd core && go vet ./... && go test ./...)
+(cd core && go build -o ../rust/core-bin/ ./cmd/we1ssconnect-core)
+(cd rust && cargo clippy --all-targets && WE1SSCONNECT_CORE=$PWD/core-bin/we1ssconnect-core cargo test)
 ```
+
+Сборка для Windows и Linux описана в [README](https://github.com/WeIbSchatten/We1ssConnect#сборка--building).
 
 ## CI и релизы
 

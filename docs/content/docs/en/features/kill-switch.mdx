@@ -36,6 +36,8 @@ ignore the system proxy always go direct and there is nothing to block them with
 
 ## Limitations
 
-- On a computer, if the app itself crashes, the block ends with it.
+- On a computer, a crash of the app or of its Xray process ends the blocking too.
+- On a computer, switching servers keeps the tunnel, but changing settings and Reconnect build it
+  anew: for that moment traffic can go directly.
 - There is no kill switch in proxy mode.
 - On Linux without systemd-resolved, DNS queries may go outside the tunnel in VPN mode.

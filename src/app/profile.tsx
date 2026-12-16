@@ -7,7 +7,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { alert } from '@/components/dialog';
 import { Button, Card, Muted, Row, SectionTitle } from '@/components/ui';
 import { column } from '@/lib/layout';
-import { protocolLabel, serverAddress } from '@/lib/config';
+import { protocolLabel, serverAddress } from '@/lib/outbound';
 import { formatBytes, formatDate, t } from '@/lib/i18n';
 import { openLink } from '@/lib/links';
 import { removeProfile, useStore } from '@/lib/store';
@@ -27,6 +27,7 @@ export default function ProfileScreen() {
   const used = info ? info.upload + info.download : 0;
   const telegram = profile.telegram ?? [];
   const account = profile.account;
+  const subscription = !!(profile.url || account);
 
   async function open(url: string) {
     try {
@@ -69,13 +70,13 @@ export default function ProfileScreen() {
 
   return (
     <ScrollView contentContainerStyle={[styles.page, column]}>
-      <Stack.Screen options={{ title: profile.url ? t('subscription') : t('keyGroup') }} />
+      <Stack.Screen options={{ title: subscription ? t('subscription') : t('keyGroup') }} />
 
       <Card>
         <Text style={[styles.name, { color: p.text }]}>{profile.name}</Text>
         <Muted>
-          {t('serversCount', { n: profile.servers.length })}
-          {profile.url ? ` · ${t('updated', { date: formatDate(profile.updatedAt) })}` : ''}
+          {profile.restricted ? t('companyHint') : t('serversCount', { n: profile.servers.length })}
+          {subscription ? ` · ${t('updated', { date: formatDate(profile.updatedAt) })}` : ''}
         </Muted>
         {info ? (
           <View style={{ marginTop: 10, gap: 2 }}>
@@ -119,7 +120,7 @@ export default function ProfileScreen() {
         </Card>
       ) : null}
 
-      {profile.url ? (
+      {subscription ? (
         <Card style={styles.group}>
           <Row
             first

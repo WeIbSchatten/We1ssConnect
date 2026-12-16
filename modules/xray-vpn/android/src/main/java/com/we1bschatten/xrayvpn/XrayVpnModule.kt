@@ -10,14 +10,13 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.net.Uri
-import android.net.VpnService
 import android.os.PowerManager
 import android.provider.Settings
 import android.util.Base64
 import java.io.ByteArrayOutputStream
-import java.io.File
-import java.net.HttpURLConnection
-import java.net.URL
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.Executors
+import org.json.JSONObject
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.modules.Module
@@ -27,84 +26,72 @@ class XrayVpnModule : Module() {
   private val context: Context
     get() = appContext.reactContext ?: throw CodedException("ERR_NO_CONTEXT", "React context is gone", null)
 
-  private var permissionPromise: Promise? = null
+  /** Outlives the React context, which a change of language replaces while commands still run. */
+  private lateinit var application: Context
+
+  /** Commands wait for the network or for the user, so each has a thread of its own. */
+  private val commands = Executors.newCachedThreadPool()
+  private var vpnAnswer: CompletableFuture<Boolean>? = null
+
+  private val forward: (String, String) -> Unit = { name, data ->
+    sendEvent("onEvent", mapOf("name" to name, "data" to data))
+  }
 
   private val statusListener: (XrayVpnService.State, String?) -> Unit = { state, error ->
-    sendEvent("onStatus", mapOf("state" to state.name.lowercase(), "error" to error))
+    val status = JSONObject().put("state", state.name.lowercase()).put("error", error ?: JSONObject.NULL)
+    forward("status", status.toString())
   }
 
   override fun definition() = ModuleDefinition {
     Name("XrayVpn")
 
-    Events("onStatus", "onDownload")
+    // {name, data}: what Rust tells the screens, with the data as JSON.
+    Events("onEvent")
 
-    OnCreate { XrayVpnService.addListener(statusListener) }
-    OnDestroy { XrayVpnService.removeListener(statusListener) }
-
-    Function("status") {
-      mapOf("state" to XrayVpnService.state.name.lowercase(), "error" to XrayVpnService.lastError)
+    OnCreate {
+      application = context.applicationContext
+      AppLog.catchCrashes(application)
+      AppHost.start(application)
+      AppHost.listeners.add(forward)
+      XrayVpnService.addListener(statusListener)
+      AppHost.askForVpn = ::askForVpn
+    }
+    OnDestroy {
+      AppHost.askForVpn = null
+      vpnAnswer?.complete(false)
+      XrayVpnService.removeListener(statusListener)
+      AppHost.listeners.remove(forward)
+      commands.shutdown()
     }
 
-    AsyncFunction("xrayVersion") { XrayCore.version() }
+    // What the screens draw first, before any answer could come back.
+    Function("snapshot") { RustCore.call("snapshot", "null") }
 
-    AsyncFunction("convertShareLinks") { text: String -> XrayCore.convertShareLinks(text) }
-
-    AsyncFunction("shareLinks") { xrayJson: String -> XrayCore.shareLinks(xrayJson) }
-
-    // Downloads the rule files for the routing presets; resolves with their time.
-    AsyncFunction("downloadGeo") { files: Map<String, String> ->
-      val dir = XrayVpnService.geoDir(context).apply { mkdirs() }
-      files.forEach { (name, url) -> download(url, File(dir, name)) }
-      geoUpdatedAt()
-    }
-
-    Function("geoUpdatedAt") { geoUpdatedAt() }
-
-    /** The device's preferred ABI, to pick the matching APK of a release. */
-    Function("abi") { Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a" }
-
-    // Downloads an APK of a new version and opens the system installer for it.
-    AsyncFunction("installUpdate") { url: String ->
-      val dir = File(context.cacheDir, "updates").apply { mkdirs() }
-      dir.listFiles()?.forEach { it.delete() }
-      val apk = File(dir, "we1ssconnect-update.apk")
-      download(url, apk) { done, total -> sendEvent("onDownload", mapOf("done" to done, "total" to total)) }
-      val uri = FileProvider.getUriForFile(context, context.packageName + ".xrayvpn.files", apk)
-      val intent = Intent(Intent.ACTION_VIEW)
-        .setDataAndType(uri, "application/vnd.android.package-archive")
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-      context.startActivity(intent)
-    }
-
-    // Delay to the server itself: TCP connect time, or ICMP echo for UDP-only servers
-    // (Hysteria2). Runs outside the tunnel, so it works whether or not the VPN is on.
-    AsyncFunction("serverPing") { targetsJson: String, timeoutMs: Int -> ServerPing.measure(targetsJson, timeoutMs) }
-
-    AsyncFunction("ping") { configs: List<String>, url: String, timeoutSeconds: Int ->
-      XrayCore.ping(configs, url, timeoutSeconds)
-    }
-
-    // Asks for the system VPN permission; resolves true once it is granted.
-    AsyncFunction("prepare") { promise: Promise ->
-      val intent = VpnService.prepare(context)
-      if (intent == null) {
-        promise.resolve(true)
-        return@AsyncFunction
+    AsyncFunction("call") { command: String, args: String, promise: Promise ->
+      commands.execute {
+        val answer = RustCore.call(command, args)
+        if (answer.startsWith("{\"error\"")) {
+          val error = JSONObject(answer).getJSONObject("error")
+          AppLog.write(application, "$command: " + error.optString("code") + " " + error.optString("message"))
+        }
+        promise.resolve(answer)
       }
-      val activity = appContext.currentActivity
-      if (activity == null) {
-        promise.reject(CodedException("ERR_NO_ACTIVITY", "No activity to ask for the VPN permission", null))
-        return@AsyncFunction
-      }
-      permissionPromise?.resolve(false)
-      permissionPromise = promise
-      activity.runOnUiThread { activity.startActivityForResult(intent, VPN_REQUEST_CODE) }
     }
 
     OnActivityResult { _, payload ->
-      if (payload.requestCode != VPN_REQUEST_CODE) return@OnActivityResult
-      permissionPromise?.resolve(payload.resultCode == Activity.RESULT_OK)
-      permissionPromise = null
+      if (payload.requestCode == VPN_REQUEST_CODE) vpnAnswer?.complete(payload.resultCode == Activity.RESULT_OK)
+    }
+
+    // Hands the log to an app of the user's choice.
+    Function("shareLog") {
+      val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
+      val about = "We1ssConnect $version, Android ${Build.VERSION.RELEASE}, ${Build.MANUFACTURER} ${Build.MODEL}, ${Build.SUPPORTED_ABIS.firstOrNull()}"
+      val uri = FileProvider.getUriForFile(context, context.packageName + ".xrayvpn.files", AppLog.export(context, about))
+      val send = Intent(Intent.ACTION_SEND)
+        .setType("text/plain")
+        .putExtra(Intent.EXTRA_STREAM, uri)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     // Many vendors stop background apps unless battery optimization is off for them.
@@ -123,27 +110,8 @@ class XrayVpnModule : Module() {
       }
     }
 
-    // desktopMode is the desktop's proxy / VPN choice; the phone is always a VPN.
-    Function("start") { config: String, title: String, target: String, appMode: String, apps: List<String>, killSwitch: Boolean, _: String ->
-      XrayVpnService.start(context, XrayVpnService.Request(config, target, appMode, apps, killSwitch), title)
-    }
-
-    Function("setKillSwitch") { on: Boolean ->
-      XrayVpnService.setKillSwitch(context, on)
-    }
-
     Function("openVpnSettings") {
       context.startActivity(Intent(Settings.ACTION_VPN_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
-
-    // Live data from the running instance; each throws when nothing runs.
-    AsyncFunction("observation") { XrayCore.observation() }
-    AsyncFunction("balancerTarget") { XrayCore.balancerTarget(XrayVpnService.BALANCER) }
-    AsyncFunction("setTarget") { target: String -> XrayCore.setBalancerTarget(XrayVpnService.BALANCER, target) }
-    AsyncFunction("traffic") { XrayCore.traffic() }
-    AsyncFunction("httpGet") { url: String, timeoutMs: Int -> XrayCore.httpGet(url, "", timeoutMs) }
-    AsyncFunction("delay") { url: String, outboundTag: String, timeoutMs: Int ->
-      XrayCore.delay(url, outboundTag, timeoutMs)
     }
 
     // Apps that can be routed one by one: everything with a launcher entry or INTERNET.
@@ -182,64 +150,21 @@ class XrayVpnModule : Module() {
       }
     }
 
-    Function("stop") {
-      XrayVpnService.stop(context)
-    }
-
-    // Small key-value store for profiles and settings (SharedPreferences).
-    Function("getItem") { key: String ->
-      prefs().getString(key, null)
-    }
-
-    Function("setItem") { key: String, value: String? ->
-      prefs().edit().apply { if (value == null) remove(key) else putString(key, value) }.apply()
+    // The notification and the tile are drawn without the app and read this.
+    Function("setLanguage") { language: String ->
+      context.getSharedPreferences("we1ssconnect", Context.MODE_PRIVATE).edit().putString("native.language", language).apply()
     }
   }
 
-  private fun geoUpdatedAt(): Double {
-    val dir = XrayVpnService.geoDir(context)
-    val files = listOf(File(dir, "geoip.dat"), File(dir, "geosite.dat"))
-    return if (files.all { it.isFile && it.length() > 0 }) files.minOf { it.lastModified() }.toDouble() else 0.0
+  /** Called from a background thread, which waits here while the user decides. */
+  private fun askForVpn(prompt: Intent): Boolean {
+    val activity = appContext.currentActivity ?: return false
+    val answer = CompletableFuture<Boolean>()
+    vpnAnswer?.complete(false)
+    vpnAnswer = answer
+    activity.runOnUiThread { activity.startActivityForResult(prompt, VPN_REQUEST_CODE) }
+    return answer.get()
   }
-
-  // The app is outside the tunnel, so this goes direct whether or not the VPN runs.
-  private fun download(url: String, target: File, progress: ((Double, Double) -> Unit)? = null) {
-    val tmp = File(target.parentFile, target.name + ".part")
-    val conn = URL(url).openConnection() as HttpURLConnection
-    conn.connectTimeout = 15_000
-    conn.readTimeout = 60_000
-    conn.instanceFollowRedirects = true
-    try {
-      if (conn.responseCode != 200) throw CodedException("ERR_DOWNLOAD", "HTTP ${conn.responseCode} for $url", null)
-      val total = conn.contentLengthLong.toDouble()
-      conn.inputStream.use { input ->
-        tmp.outputStream().use { out ->
-          val buffer = ByteArray(64 * 1024)
-          var done = 0L
-          var reported = 0L
-          while (true) {
-            val n = input.read(buffer)
-            if (n < 0) break
-            out.write(buffer, 0, n)
-            done += n
-            // About every 512 KB, so the bridge is not flooded.
-            if (progress != null && done - reported >= 512 * 1024) {
-              reported = done
-              progress(done.toDouble(), total)
-            }
-          }
-          progress?.invoke(done.toDouble(), total)
-        }
-      }
-      if (tmp.length() == 0L) throw CodedException("ERR_DOWNLOAD", "empty file from $url", null)
-      if (!tmp.renameTo(target)) throw CodedException("ERR_DOWNLOAD", "cannot save ${target.name}", null)
-    } finally {
-      conn.disconnect()
-      tmp.delete()
-    }
-  }
-
-  private fun prefs() = context.getSharedPreferences("we1ssconnect", Context.MODE_PRIVATE)
 
   companion object {
     private const val VPN_REQUEST_CODE = 0x5650

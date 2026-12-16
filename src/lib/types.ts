@@ -44,6 +44,10 @@ export interface Profile {
   telegram?: string[];
   /** Added by logging in to the panel's client portal; only the device token is kept. */
   account?: PortalAccount;
+  /** A company profile: the panel allows only "Auto", and the app shows no servers. */
+  restricted?: boolean;
+  /** A restricted profile has servers to connect to, though none is listed. */
+  connectable?: boolean;
 }
 
 export interface PortalAccount {

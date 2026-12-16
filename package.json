@@ -1,6 +1,6 @@
 {
   "name": "we1ssconnect",
-  "version": "1.11.5",
+  "version": "1.14.0",
   "main": "expo-router/entry",
   "private": true,
   "scripts": {
@@ -9,12 +9,13 @@
     "test": "jest",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
-    "desktop:web": "expo export -p web --output-dir desktop/frontend/dist"
+    "desktop:web": "expo export -p web --output-dir rust/desktop/dist"
   },
   "dependencies": {
     "@expo-google-fonts/onest": "0.4.2",
     "@expo/metro-runtime": "~58.0.14",
     "@expo/vector-icons": "^15.0.2",
+    "@tauri-apps/api": "2.13.0",
     "expo": "~58.0.14",
     "expo-build-properties": "~58.0.11",
     "expo-camera": "~58.0.11",
@@ -41,10 +42,30 @@
     "typescript": "~6.0.3"
   },
   "jest": {
-    "preset": "jest-expo",
-    "moduleNameMapper": {
-      "^@/(.*)$": "<rootDir>/src/$1",
-      "^xray-vpn$": "<rootDir>/modules/xray-vpn"
-    }
+    "projects": [
+      {
+        "displayName": "android",
+        "preset": "jest-expo",
+        "testPathIgnorePatterns": [
+          "/node_modules/",
+          "\\.web\\.test\\.ts$"
+        ],
+        "moduleNameMapper": {
+          "^@/(.*)$": "<rootDir>/src/$1",
+          "^xray-vpn$": "<rootDir>/modules/xray-vpn"
+        }
+      },
+      {
+        "displayName": "desktop",
+        "preset": "jest-expo/web",
+        "testMatch": [
+          "**/*.web.test.ts"
+        ],
+        "moduleNameMapper": {
+          "^@/(.*)$": "<rootDir>/src/$1",
+          "^xray-vpn$": "<rootDir>/modules/xray-vpn"
+        }
+      }
+    ]
   }
 }

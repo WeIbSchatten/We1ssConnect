@@ -1,0 +1,17 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "The only window: its own commands and the events it listens to.",
+  "local": true,
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-call",
+    "allow-open-url",
+    "allow-trace",
+    "allow-vpn-mode-available"
+  ]
+}

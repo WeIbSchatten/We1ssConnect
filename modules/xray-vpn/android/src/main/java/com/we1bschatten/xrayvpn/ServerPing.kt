@@ -10,14 +10,13 @@ import org.json.JSONArray
 
 // Measures the round trip to each server's own address, without going through it.
 object ServerPing {
-  /** targetsJson: [{"host", "port", "udp"}]; returns ms per target, -1 when unreachable. */
-  fun measure(targetsJson: String, timeoutMs: Int): List<Long> {
-    val targets = JSONArray(targetsJson)
+  /** targets: [{"host", "port", "udp"} or null]; returns ms per target, -1 when unreachable. */
+  fun measure(targets: JSONArray, timeoutMs: Int): List<Long> {
     val pool = Executors.newFixedThreadPool(minOf(16, maxOf(1, targets.length())))
     try {
       val jobs = (0 until targets.length()).map { i ->
-        val t = targets.getJSONObject(i)
-        pool.submit(Callable { one(t.getString("host"), t.optInt("port", 443), t.optBoolean("udp"), timeoutMs) })
+        val t = targets.optJSONObject(i)
+        pool.submit(Callable { if (t == null) -1L else one(t.getString("host"), t.optInt("port", 443), t.optBoolean("udp"), timeoutMs) })
       }
       return jobs.map {
         try {

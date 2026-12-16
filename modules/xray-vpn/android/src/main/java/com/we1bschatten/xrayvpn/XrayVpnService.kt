@@ -39,6 +39,8 @@ class XrayVpnService : VpnService() {
   ) {
     fun withKillSwitch(on: Boolean) = Request(config, target, appMode, apps, on)
 
+    fun withTarget(tag: String) = Request(config, tag, appMode, apps, killSwitch)
+
     fun toJson(title: String): String = JSONObject()
       .put("config", config)
       .put("target", target)
@@ -141,6 +143,26 @@ class XrayVpnService : VpnService() {
       context.startService(Intent(context, XrayVpnService::class.java).setAction(ACTION_STOP))
     }
 
+    /**
+     * Pins a server of the running Xray, "" lets the balancer pick again. Also remembered for a
+     * restart of the core and for the tile. False when no Xray runs to pin it on.
+     */
+    fun setTarget(context: Context, target: String, title: String): Boolean {
+      if (running?.retarget(target, title) != true) return false
+      lastRequest(context)?.let { (request, _) ->
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+          .edit().putString(LAST_REQUEST, request.withTarget(target).toJson(title)).apply()
+      }
+      return true
+    }
+
+    /** A server or a profile was removed: the tile must not connect with it. */
+    fun forgetRequest(context: Context) {
+      context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(LAST_REQUEST).apply()
+    }
+
+    @Volatile private var running: XrayVpnService? = null
+
     /** Also remembered for the next start from the tile or Always-on. */
     fun setKillSwitch(context: Context, on: Boolean) {
       val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -159,6 +181,28 @@ class XrayVpnService : VpnService() {
   private val worker: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor()
   private var retry: ScheduledFuture<*>? = null
   private var probe: ScheduledFuture<*>? = null
+
+  override fun onCreate() {
+    super.onCreate()
+    running = this
+    AppLog.catchCrashes(applicationContext)
+  }
+
+  /** Under the lock, so a restart of the core meanwhile cannot pin the old server again. */
+  @Synchronized
+  private fun retarget(target: String, name: String): Boolean {
+    if (!XrayCore.isRunning()) return false
+    XrayCore.setBalancerTarget(BALANCER, target)
+    current = current?.withTarget(target)
+    title = name
+    showNotification()
+    return true
+  }
+
+  private fun publish(next: State, error: String? = null) {
+    AppLog.write(this, "VPN " + next.name.lowercase() + (error?.let { ": $it" } ?: ""))
+    Companion.publish(next, error)
+  }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     when (intent?.action) {
@@ -410,6 +454,7 @@ class XrayVpnService : VpnService() {
   override fun onDestroy() {
     if (state == State.CONNECTED || state == State.CONNECTING || state == State.BLOCKED) shutdown()
     worker.shutdownNow()
+    if (running === this) running = null
     super.onDestroy()
   }
 

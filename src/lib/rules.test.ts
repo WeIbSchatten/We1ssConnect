@@ -1,4 +1,4 @@
-import { describeEntries, parseEntries, usesGeo } from './rules';
+import { parseEntries } from './rules';
 
 test('categories, prefixed and plain domains, addresses and subnets', () => {
   expect(
@@ -42,16 +42,4 @@ test('broken entries are reported, not passed to Xray', () => {
     'geosite:a b',
     '999.1.1.1',
   ]);
-});
-
-test('only geosite:/geoip: entries need the rule files', () => {
-  expect(usesGeo({ proxy: ['example.com'], direct: ['10.0.0.0/8'], block: [] })).toBe(false);
-  expect(usesGeo({ proxy: [], direct: ['geoip:ru'], block: [] })).toBe(true);
-  expect(usesGeo({ proxy: [], direct: [], block: ['GEOSITE:category-ads-all'] })).toBe(true);
-});
-
-test('a short summary of a list', () => {
-  expect(describeEntries([])).toBe('');
-  expect(describeEntries(['geosite:youtube', 'example.com'])).toBe('geosite:youtube, example.com');
-  expect(describeEntries(['a.com', 'b.com', 'c.com', 'd.com'])).toBe('a.com, b.com, c.com +1');
 });

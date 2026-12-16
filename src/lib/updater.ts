@@ -1,11 +1,8 @@
-import Constants from 'expo-constants';
+// releases are checked and installed in Rust, which installs only what it found itself.
 import { useSyncExternalStore } from 'react';
-import { Platform } from 'react-native';
-import XrayVpn from 'xray-vpn';
 
-/** Releases of the app on GitHub; the APK for each ABI is attached to them. */
-export const REPO = 'WeIbSchatten/We1ssConnect';
-const LATEST = `https://api.github.com/repos/${REPO}/releases/latest`;
+import XrayVpn, { version } from 'xray-vpn';
+import { call } from './native';
 
 export interface Update {
   version: string;
@@ -43,55 +40,14 @@ export function useUpdater(): State {
 }
 
 export function currentVersion(): string {
-  return Constants.expoConfig?.version ?? '0.0.0';
+  return version;
 }
 
-/** -1, 0 or 1 for dotted versions such as 1.0.0 and 1.0.12. */
-export function compareVersions(a: string, b: string): number {
-  const pa = a.replace(/^v/, '').split(/[.-]/).map((x) => parseInt(x, 10) || 0);
-  const pb = b.replace(/^v/, '').split(/[.-]/).map((x) => parseInt(x, 10) || 0);
-  for (let i = 0; i < Math.max(pa.length, pb.length, 3); i++) {
-    const d = (pa[i] ?? 0) - (pb[i] ?? 0);
-    if (d !== 0) return d > 0 ? 1 : -1;
-  }
-  return 0;
-}
-
-interface Release {
-  tag_name: string;
-  body?: string;
-  html_url: string;
-  assets: { name: string; browser_download_url: string; size: number }[];
-}
-
-/** Looks for a newer release with an APK for this device. */
 export async function checkForUpdate(): Promise<Update | undefined> {
   if (state.checking) return state.update;
   set({ checking: true, error: undefined });
   try {
-    const res = await fetch(LATEST, { headers: { Accept: 'application/vnd.github+json' } });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const release = (await res.json()) as Release;
-    const version = release.tag_name.replace(/^v/, '');
-    let update: Update | undefined;
-    if (compareVersions(version, currentVersion()) > 0) {
-      const abi = XrayVpn.abi();
-      // Desktop builds report the whole asset suffix (windows-amd64-setup.exe, linux-amd64).
-      const asset =
-        Platform.OS === 'web'
-          ? release.assets.find((a) => a.name.endsWith(`-${abi}`))
-          : (release.assets.find((a) => a.name.endsWith(`-${abi}.apk`)) ??
-            release.assets.find((a) => a.name.endsWith('-arm64-v8a.apk')));
-      if (asset) {
-        update = {
-          version,
-          notes: release.body ?? '',
-          url: asset.browser_download_url,
-          size: asset.size,
-          page: release.html_url,
-        };
-      }
-    }
+    const update = (await call<Update | null>('check_update')) ?? undefined;
     set({ update, checkedAt: Date.now() });
     return update;
   } catch (e) {
@@ -108,13 +64,13 @@ export function autoCheck(): void {
   checkForUpdate().catch(() => undefined);
 }
 
-export async function installUpdate(update: Update): Promise<void> {
+export async function installUpdate(_update: Update): Promise<void> {
   const sub = XrayVpn.addListener('onDownload', ({ done, total }) =>
     set({ progress: total > 0 ? done / total : undefined }),
   );
   set({ progress: 0 });
   try {
-    await XrayVpn.installUpdate(update.url);
+    await call('install_update');
   } finally {
     sub.remove();
     set({ progress: undefined });

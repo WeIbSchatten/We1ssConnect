@@ -43,17 +43,46 @@ func Start(configJSON string) error {
 	}
 	config, err := core.LoadConfig("json", strings.NewReader(configJSON))
 	if err != nil {
-		return err
+		return ErrConfig
 	}
 	server, err := core.New(config)
 	if err != nil {
-		return err
+		return ErrConfig
 	}
 	if err := server.Start(); err != nil {
 		_ = server.Close()
 		return err
 	}
 	instance = server
+	debug.FreeOSMemory()
+	return nil
+}
+
+// ErrConfig stands for Xray's own message, which can quote a server's key or id.
+var ErrConfig = errors.New("config-rejected")
+
+// Replace runs a new config in place of the running one. The new instance is built first, so a
+// config Xray refuses leaves the old one, and its tunnel, running.
+func Replace(configJSON string) error {
+	mu.Lock()
+	defer mu.Unlock()
+	config, err := core.LoadConfig("json", strings.NewReader(configJSON))
+	if err != nil {
+		return ErrConfig
+	}
+	next, err := core.New(config)
+	if err != nil {
+		return ErrConfig
+	}
+	if instance != nil {
+		_ = instance.Close()
+		instance = nil
+	}
+	if err := next.Start(); err != nil {
+		_ = next.Close()
+		return err
+	}
+	instance = next
 	debug.FreeOSMemory()
 	return nil
 }

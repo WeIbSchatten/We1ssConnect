@@ -1,5 +1,7 @@
+// the state lives in Rust (rust/app-core/src/state.rs), which saves it and decides what
+// this window may see. Here is only the copy the screens draw from.
 import { useSyncExternalStore } from 'react';
-import XrayVpn from 'xray-vpn';
+import { initial, invoke, listen, type Snapshot } from 'xray-vpn';
 
 import { AUTO_ID, DEFAULT_SETTINGS, type Profile, type Server, type Settings } from './types';
 
@@ -9,32 +11,38 @@ interface State {
   settings: Settings;
 }
 
-const KEY = 'state.v1';
+let state: State = (initial?.state as State | undefined) ?? { profiles: [], selectedId: null, settings: DEFAULT_SETTINGS };
 
-function load(): State {
-  try {
-    const raw = XrayVpn.getItem(KEY);
-    if (raw) {
-      const saved = JSON.parse(raw) as Partial<State>;
-      return {
-        profiles: saved.profiles ?? [],
-        selectedId: saved.selectedId ?? null,
-        settings: { ...DEFAULT_SETTINGS, ...saved.settings },
-      };
-    }
-  } catch {
-    // A broken store starts over rather than crashing the app.
-  }
-  return { profiles: [], selectedId: null, settings: DEFAULT_SETTINGS };
-}
-
-let state: State = load();
+// Changing the language reloads the page, and a reloaded desktop page starts from the first snapshot.
+const LANGUAGE = 'language';
+const session = typeof sessionStorage === 'undefined' ? undefined : sessionStorage;
+const language = session?.getItem(LANGUAGE) as Settings['language'] | null | undefined;
+if (language) state = { ...state, settings: { ...state.settings, language } };
 const listeners = new Set<() => void>();
 
-function update(next: Partial<State>) {
-  state = { ...state, ...next };
-  XrayVpn.setItem(KEY, JSON.stringify(state));
+function show(next: State) {
+  state = next;
   listeners.forEach((l) => l());
+}
+
+listen<State>('state', show);
+// A reloaded page still carries the first snapshot.
+void invoke<Snapshot>('snapshot').then((now) => show(now.state as State), () => undefined);
+
+let saving: Promise<unknown> = Promise.resolve();
+
+/** Draws the change at once and sends it in turn; a refusal brings Rust's state back. */
+function change(next: Partial<State>, command: string, args: Record<string, unknown>) {
+  show({ ...state, ...next });
+  saving = saving
+    .then(() => invoke(command, args))
+    .catch(async () => show((await invoke<Snapshot>('snapshot')).state as State))
+    .catch(() => undefined);
+}
+
+/** Resolves once Rust has every change made so far, so what follows uses them. */
+export function saved(): Promise<unknown> {
+  return saving;
 }
 
 export function getState(): State {
@@ -51,10 +59,6 @@ export function useStore<T>(select: (s: State) => T): T {
   );
 }
 
-export function newId(): string {
-  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-}
-
 export function allServers(s: State = state): Server[] {
   return s.profiles.flatMap((p) => p.servers);
 }
@@ -65,63 +69,28 @@ export function isAuto(s: State = state): boolean {
 
 /** The chosen server; undefined in automatic mode or when there are no servers. */
 export function selectedServer(s: State = state): Server | undefined {
-  if (s.selectedId === AUTO_ID) return undefined;
-  for (const p of s.profiles) {
-    const found = p.servers.find((x) => x.id === s.selectedId);
-    if (found) return found;
-  }
-  return s.profiles[0]?.servers[0];
+  return allServers(s).find((x) => x.id === s.selectedId);
 }
 
-/** The server with the lowest known delay, else the first one. */
-export function fastestServer(s: State = state): Server | undefined {
-  let best: Server | undefined;
-  for (const p of s.profiles) {
-    for (const x of p.servers) {
-      if (x.ping !== undefined && x.ping >= 0 && (!best || best.ping === undefined || x.ping < best.ping)) best = x;
-    }
-  }
-  return best ?? s.profiles[0]?.servers[0];
-}
-
+/** Whether there is anything to connect to, hidden servers included. */
 export function hasServers(s: State = state): boolean {
-  return s.profiles.some((p) => p.servers.length > 0);
+  return s.profiles.some((p) => p.servers.length > 0 || p.connectable);
 }
 
 export function selectServer(id: string) {
-  update({ selectedId: id });
-}
-
-export function upsertProfile(profile: Profile) {
-  const exists = state.profiles.some((p) => p.id === profile.id);
-  const profiles = exists
-    ? state.profiles.map((p) => (p.id === profile.id ? profile : p))
-    : [...state.profiles, profile];
-  const selectedId = state.selectedId ?? profile.servers[0]?.id ?? null;
-  update({ profiles, selectedId });
+  change({ selectedId: id }, 'select_server', { id });
 }
 
 export function removeProfile(id: string) {
-  update({ profiles: state.profiles.filter((p) => p.id !== id) });
+  change({ profiles: state.profiles.filter((p) => p.id !== id) }, 'remove_profile', { id });
 }
 
 export function removeServer(id: string) {
-  update({
-    profiles: state.profiles
-      .map((p) => ({ ...p, servers: p.servers.filter((s) => s.id !== id) }))
-      .filter((p) => p.url || p.servers.length > 0),
-  });
-}
-
-export function setPings(pings: Record<string, number>) {
-  update({
-    profiles: state.profiles.map((p) => ({
-      ...p,
-      servers: p.servers.map((s) => (s.id in pings ? { ...s, ping: pings[s.id] } : s)),
-    })),
-  });
+  const without = (p: Profile) => ({ ...p, servers: p.servers.filter((s) => s.id !== id) });
+  change({ profiles: state.profiles.map(without) }, 'remove_server', { id });
 }
 
 export function updateSettings(patch: Partial<Settings>) {
-  update({ settings: { ...state.settings, ...patch } });
+  if (patch.language) session?.setItem(LANGUAGE, patch.language);
+  change({ settings: { ...state.settings, ...patch } }, 'update_settings', { patch });
 }

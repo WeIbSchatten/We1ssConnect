@@ -1,6 +1,7 @@
 package xraybridge
 
 import (
+	"errors"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -89,4 +90,32 @@ func TestRunningInstance(t *testing.T) {
 		t.Fatalf("traffic = %s", raw)
 	}
 	t.Logf("observation=%+v target=%s delay=%d traffic=%s", statuses, target, d, raw)
+}
+
+// The kill switch relies on it: a config Xray refuses must not take the running tunnel down.
+func TestReplaceKeepsTheOldInstanceWhenTheNewConfigIsBad(t *testing.T) {
+	good := `{"outbounds":[{"tag":"a","protocol":"freedom"}]}`
+	if err := Replace(good); err != nil {
+		t.Fatal(err)
+	}
+	defer Stop()
+	first, _ := current()
+	for _, bad := range []string{`{`, `{"outbounds":[{"tag":"s-x","protocol":"vless","settings":{"address":"h","port":1,"id":"SECRET-that-is-no-uuid-and-longer-than-thirty-letters","encryption":"none"}}]}`} {
+		err := Replace(bad)
+		if !errors.Is(err, ErrConfig) {
+			t.Errorf("Replace(%.20s) = %v, want ErrConfig", bad, err)
+		}
+		if err != nil && strings.Contains(err.Error(), "SECRET") {
+			t.Errorf("the error shows a key: %v", err)
+		}
+		if now, _ := current(); now != first || !IsRunning() {
+			t.Fatal("the running instance was replaced by a config that does not work")
+		}
+	}
+	if err := Replace(good); err != nil {
+		t.Fatal(err)
+	}
+	if now, _ := current(); now == first {
+		t.Error("a good config did not replace the instance")
+	}
 }

@@ -1,7 +1,7 @@
 name: Geo lite
 
-# Cuts runetfreedom's geosite.dat/geoip.dat (~100 MB) to the categories in src/lib/geo-lite.json
-# (~9 MB) and publishes them on the "geo" branch, where the apps download them (src/lib/geo.ts).
+# Cuts runetfreedom's geosite.dat/geoip.dat (~100 MB) to the categories in rust/app-core/src/geo-lite.json
+# (~9 MB) and publishes them on the "geo" branch, where the apps download them (rust/app-core/src/geo.rs).
 on:
   schedule:
     - cron: "17 4 * * *"
@@ -9,7 +9,7 @@ on:
   push:
     branches: [main]
     paths:
-      - src/lib/geo-lite.json
+      - rust/app-core/src/geo-lite.json
       - core/cmd/geolite/**
       - .github/workflows/geo.yml
 
@@ -40,7 +40,7 @@ jobs:
         working-directory: core
         run: |
           go test ./cmd/geolite/
-          go run ./cmd/geolite -list ../src/lib/geo-lite.json -geosite /tmp/full/geosite.dat -geoip /tmp/full/geoip.dat -out /tmp/lite
+          go run ./cmd/geolite -list ../rust/app-core/src/geo-lite.json -geosite /tmp/full/geosite.dat -geoip /tmp/full/geoip.dat -out /tmp/lite
           ls -l /tmp/lite
       - name: Publish on the geo branch when they changed
         run: |

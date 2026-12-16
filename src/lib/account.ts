@@ -1,86 +1,35 @@
-import Constants from 'expo-constants';
-import { Platform } from 'react-native';
-import XrayVpn from 'xray-vpn';
-
-import { t } from './i18n';
-import { PortalError, portalBase, portalErrorFrom, request } from './portal';
-import { getState, removeProfile, upsertProfile } from './store';
-import { fetchSubscription } from './subscription';
+// the portal login runs in Rust (rust/app-core/src/portal.rs); the device token never
+// reaches this window.
+import { lang } from './i18n';
+import { call } from './native';
+import type { HeldLogin, LoginStep } from './portal';
+import { getState, removeProfile } from './store';
 import type { Profile } from './types';
 
-const JSON_HEADERS = { 'Content-Type': 'application/json' };
+export { portalErrorText } from './errors';
 
-/**
- * Logs in to the panel's client portal and saves its subscription as a profile; the password is
- * sent once and never stored. Logging in again with the same server and login refreshes that profile.
- */
-export async function loginToPortal(address: string, login: string, password: string): Promise<Profile> {
-  let base = portalBase(address);
-  const body = JSON.stringify({
-    login: login.trim(),
-    password,
-    client: 'app',
-    device: deviceLabel(XrayVpn.deviceName?.() ?? Constants.deviceName, Platform.OS),
-  });
-  const post = (root: string) => request('POST', `${root}/portal/api/login`, { headers: JSON_HEADERS, body });
-  let res = await post(base);
-  // A pasted subscription link carries the subscription path; the portal sits at the server root.
-  const origin = new URL(base).origin;
-  if (res.status === 404 && origin !== base) {
-    base = origin;
-    res = await post(base);
-  }
-  if (res.status !== 200) throw portalErrorFrom(res);
-  const { token } = JSON.parse(res.body) as { token: string };
-
-  const existing = getState().profiles.find(
-    (p) => p.account?.base === base && p.account.login.toLowerCase() === login.trim().toLowerCase(),
-  );
-  const account = { base, login: existing?.account?.login ?? login.trim(), token };
-  const profile = await fetchSubscription(`${base}/portal/api/sub`, existing, account);
-  upsertProfile(profile);
-  if (existing?.account && existing.account.token !== token) void signOut(existing.account);
-  return profile;
+/** Logs in to the panel's client portal; the password is sent once and never stored. */
+export async function loginToPortal(address: string, login: string, password: string): Promise<LoginStep> {
+  const answer = await call<{ id: string } | { held: HeldLogin }>('login', { address, login, password, language: lang });
+  return 'held' in answer ? answer : { profile: await savedProfile(answer.id) };
 }
 
-// The server caps device names at 64 bytes; a longer UTF-8 name would fail the whole login.
-export function deviceLabel(name: string | null | undefined, os: string): string {
-  const label = name || (os === 'web' ? 'We1ssConnect desktop' : os);
-  const bytes = new TextEncoder();
-  let out = '';
-  for (const ch of label) {
-    if (bytes.encode(out + ch).length > 64) break;
-    out += ch;
-  }
-  return out;
+/** Ends a held login with a code from the app or the mail, or with a recovery code. */
+export async function verifyLogin(held: HeldLogin, code: string): Promise<Profile> {
+  return savedProfile(await call<string>('verify_login', { held, code }));
 }
 
-function signOut(account: { base: string; token: string }): Promise<unknown> {
-  return request('POST', `${account.base}/portal/api/logout`, {
-    headers: { Authorization: `Bearer ${account.token}` },
-  }).catch(() => undefined);
+export function resendLoginCode(held: HeldLogin): Promise<void> {
+  return call('resend_login_code', { held });
 }
 
-/** Removes an account profile and signs its device out; an unreachable server does not block it. */
-export async function removeAccount(id: string): Promise<void> {
+async function savedProfile(id: string): Promise<Profile> {
   const profile = getState().profiles.find((p) => p.id === id);
-  removeProfile(id);
-  if (profile?.account) await signOut(profile.account);
+  // The new state arrives as an event, which may come after this answer.
+  return profile ?? (await call<{ state: { profiles: Profile[] } }>('snapshot')).state.profiles.find((p) => p.id === id)!;
 }
 
-/** A message for a failed portal login; base fills in where the user sets a temporary password. */
-export function portalErrorText(err: unknown, base: string): string {
-  if (!(err instanceof PortalError)) return (err as Error).message;
-  switch (err.code) {
-    case 'invalid_credentials':
-      return t('loginInvalid');
-    case 'too_many_attempts':
-      return t('loginTooMany', { s: err.retryAfter ?? 60 });
-    case 'must_change_password':
-      return t('loginMustChange', { url: `${base}/portal` });
-    case 'portal_off':
-      return t('portalOff');
-    default:
-      return t('loginFailed', { code: err.code });
-  }
+/** Removes an account profile and signs its device out. */
+export async function removeAccount(id: string): Promise<void> {
+  removeProfile(id);
 }
