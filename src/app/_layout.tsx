@@ -1,4 +1,5 @@
 import { Onest_400Regular, Onest_500Medium, Onest_600SemiBold, Onest_700Bold, useFonts } from '@expo-google-fonts/onest';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
@@ -13,6 +14,10 @@ import { connect, disconnect, isActive } from '@/lib/vpn';
 
 // Notifications and the quick settings tile are drawn natively and read this.
 XrayVpn.setItem('native.language', lang);
+
+// WebKitGTK loses the answer for a font when the next one joins the page, and icons that wait for
+// it stay empty. Registered before the first render, the icon font counts as loaded at once.
+if (Platform.OS === 'web') void Ionicons.loadFont().catch(() => undefined);
 
 export default function RootLayout() {
   const p = usePalette();

@@ -14,6 +14,8 @@
   setTimeout(() => {
     const fonts = [...document.fonts].map((f) => `${f.family}:${f.status}`).join(',');
     const root = document.getElementById('root');
-    tell(`drawn: ${location.href} ${document.readyState} root=${root?.innerHTML.length} text=${root?.innerText.length} fonts=${fonts}`);
+    const drawn = [...document.querySelectorAll('#root *')].filter((e) => e.childElementCount === 0 && e.textContent);
+    const icons = drawn.filter((e) => /ionicons/i.test(getComputedStyle(e).fontFamily)).length;
+    tell(`drawn: ${location.href} ${document.readyState} root=${root?.innerHTML.length} text=${root?.innerText.length} icons=${icons} fonts=${fonts}`);
   }, 5000);
 })();

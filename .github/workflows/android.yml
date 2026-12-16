@@ -268,7 +268,9 @@ jobs:
           # An open but empty window has two or three colours; the home screen has hundreds.
           colours="$(identify -format %k screen/linux.png)"
           echo "colours on the screen: $colours"
-          if [[ -z "$pid" || "$second" == 60 || "$colours" -lt 50 ]]; then
+          # The three tabs and the Add button.
+          icons="$(grep -oE "icons=[0-9]+" "$RUNNER_TEMP/app.log" | tail -1 | cut -d= -f2)"
+          if [[ -z "$pid" || "$second" == 60 || "$colours" -lt 50 || "${icons:-0}" -lt 4 ]]; then
             ps -ef | grep -i webkit | grep -v grep || true
             [[ -z "$pid" ]] || sudo gdb -p "$pid" -batch -ex "thread apply all bt 14" 2>/dev/null | tail -120
             exit 1
