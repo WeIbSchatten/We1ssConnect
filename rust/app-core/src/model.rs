@@ -1,6 +1,6 @@
 //! What the app stores. Field names are those of the `state.v1` JSON every released version wrote.
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 use crate::rules::CustomRules;
@@ -11,14 +11,82 @@ pub type Outbound = Value;
 /// The pseudo-server that lets the balancer pick the fastest one.
 pub const AUTO_ID: &str = "auto";
 
+/// JavaScript has one number type, so a stored whole number may carry a fraction.
+fn whole<'de, D: Deserializer<'de>>(d: D) -> Result<i64, D::Error> {
+    f64::deserialize(d).map(|n| n as i64)
+}
+
+fn maybe_whole<'de, D: Deserializer<'de>>(d: D) -> Result<Option<i64>, D::Error> {
+    Ok(Option::<f64>::deserialize(d)?.map(|n| n as i64))
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Server {
     pub id: String,
     pub name: String,
     pub outbound: Outbound,
     /// Last measured delay in ms; -1 when the server did not answer.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none", deserialize_with = "maybe_whole")]
     pub ping: Option<i64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct UserInfo {
+    #[serde(default, deserialize_with = "whole")]
+    pub upload: i64,
+    #[serde(default, deserialize_with = "whole")]
+    pub download: i64,
+    #[serde(default, deserialize_with = "whole")]
+    pub total: i64,
+    /// Unix seconds; 0 when the subscription never expires.
+    #[serde(default, deserialize_with = "whole")]
+    pub expire: i64,
+}
+
+/// A login to the panel's client portal; only the device token is kept, never the password.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Account {
+    pub base: String,
+    pub login: String,
+    pub token: String,
+    /// The token was revoked (password changed, access revoked): the user has to log in again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub expired: bool,
+}
+
+impl std::fmt::Debug for Account {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Account")
+            .field("base", &self.base)
+            .field("expired", &self.expired)
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Profile {
+    pub id: String,
+    pub name: String,
+    /// Subscription URL; absent for servers added from share links.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(default, deserialize_with = "whole")]
+    pub updated_at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_info: Option<UserInfo>,
+    #[serde(default)]
+    pub servers: Vec<Server>,
+    /// Telegram proxy links from the subscription: MTProto and Web Proxy.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub telegram: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<Account>,
+    /// The panel's policy for company clients: connect through "Auto", show no servers.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub restricted: bool,
+    #[serde(flatten)]
+    pub other: Map<String, Value>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]

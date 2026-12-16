@@ -9,9 +9,15 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
+base64 = "0.22"
+fastrand = "2"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "json", "gzip", "brotli", "http2", "charset"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
-regex = "1"
+tempfile = "3"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "sync", "time"] }
+url = "2"
 
 [workspace.lints.rust]
 unsafe_code = "deny"
