@@ -18,7 +18,9 @@ type tunnel struct {
 	release func()
 }
 
-func newTunnel(e Engine) *tunnel { return &tunnel{Engine: e, takeDNS: takeSystemDNS, pause: 100 * time.Millisecond} }
+func newTunnel(e Engine) *tunnel {
+	return &tunnel{Engine: e, takeDNS: takeSystemDNS, pause: 100 * time.Millisecond}
+}
 
 func (t *tunnel) Start(config, target string) error {
 	err := t.Engine.Start(config, target)

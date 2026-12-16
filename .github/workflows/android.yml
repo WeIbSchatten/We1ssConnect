@@ -493,8 +493,8 @@ jobs:
           set -o pipefail
           xcodebuild -workspace ios/We1ssConnect.xcworkspace -scheme We1ssConnect -configuration Release \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO 2>&1 | tee simulator.log | grep -E "error:|warning: .*xray-vpn|BUILD" | head -60 \
-            || { grep -nE "error|ld:" simulator.log | head -60; exit 1; }
+            CODE_SIGNING_ALLOWED=NO > simulator.log 2>&1 \
+            || { grep -nE -A6 ': (fatal )?error: |^(ld|error|fatal error): |Undefined symbols|commands failed|BUILD (FAILED|SUCCEEDED)' simulator.log | cut -c1-300 | tail -120; exit 1; }
       - name: Open it in the simulator
         run: |
           app="$(ls -d build/Build/Products/Release-iphonesimulator/*.app)"
@@ -522,14 +522,16 @@ jobs:
         if: always()
         with:
           name: screen-ios
-          path: screen/
+          path: |
+            screen/
+            simulator.log
           if-no-files-found: ignore
       - name: Build for iPhones
         run: |
           set -o pipefail
           xcodebuild -workspace ios/We1ssConnect.xcworkspace -scheme We1ssConnect -configuration Release \
-            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 \
-            | tee device.log | grep -E "error:|BUILD" | head -60 || { grep -nE "error|ld:" device.log | head -60; exit 1; }
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO > device.log 2>&1 \
+            || { grep -nE -A6 ': (fatal )?error: |^(ld|error|fatal error): |Undefined symbols|commands failed|BUILD (FAILED|SUCCEEDED)' device.log | cut -c1-300 | tail -120; exit 1; }
           app="$(ls -d build/Build/Products/Release-iphoneos/*.app)"
           # An ad-hoc signature keeps the entitlements, which a signing tool needs to see.
           codesign --force --sign - --entitlements modules/xray-vpn/ios/Tunnel/Tunnel.entitlements "$app/PlugIns/Tunnel.appex"
