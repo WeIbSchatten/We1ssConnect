@@ -46,6 +46,8 @@ dependencies = [
  "fastrand",
  "regex",
  "reqwest 0.12.28",
+ "rustls",
+ "rustls-native-certs",
  "serde",
  "serde_json",
  "tempfile",

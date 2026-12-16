@@ -284,7 +284,7 @@ impl Store {
 }
 
 /// Writes next to the file and renames, so a crash leaves either the old file or the new one.
-fn save(path: &Path, items: &Map<String, Value>) -> Result<()> {
+pub fn save(path: &Path, items: &Map<String, Value>) -> Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }

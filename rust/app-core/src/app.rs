@@ -14,7 +14,7 @@ use crate::config::{
 };
 use crate::error::{AppError, Result};
 use crate::geo::{self, Readiness, Sources};
-use crate::model::{AUTO_ID, PingMode, Server, Settings};
+use crate::model::{AUTO_ID, BalancerStrategy, PingMode, Server, Settings};
 use crate::portal::{self, Credentials, HeldLogin, LoginStep};
 use crate::state::{Selection, State, Store};
 use crate::subscription::{self, ShareLinks};
@@ -40,11 +40,34 @@ pub trait Tools: ShareLinks + Send {
 pub struct Start {
     /// The shared config; the platform adds its own inbounds and file locations.
     pub config: Value,
+    pub choice: Choice,
+    pub settings: Settings,
+}
+
+/// What the user chose to connect through.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Choice {
     /// The pinned outbound, or "" for the balancer's choice.
     pub target: String,
     /// The pinned server's name; none while the balancer picks.
     pub server: Option<String>,
-    pub settings: Settings,
+    pub balancer: BalancerStrategy,
+    pub language: String,
+}
+
+impl Choice {
+    fn of(state: &State) -> Self {
+        let (target, server) = match state.selection() {
+            Selection::Pinned(server) => (server_tag(&server.id), Some(server.name.clone())),
+            Selection::Auto => (String::new(), None),
+        };
+        Self {
+            target,
+            server,
+            balancer: state.settings.balancer,
+            language: state.settings.language.clone(),
+        }
+    }
 }
 
 /// What differs between a phone and a computer.
@@ -65,8 +88,11 @@ pub trait Platform: Send + Sync + 'static {
     /// Connects in the background; the outcome arrives as a status.
     fn start(&self, turn: u64, start: Start) -> impl Future<Output = Result<()>> + Send;
     fn stop(&self) -> impl Future<Output = Result<()>> + Send;
-    /// Pins a server of the running tunnel. False means that only a reconnect helps.
-    fn set_target(&self, target: &str) -> impl Future<Output = Result<bool>> + Send;
+    /// Pins a server of the running tunnel, named if the user picked it. False means that only a
+    /// reconnect helps.
+    fn set_target(&self, choice: &Choice) -> impl Future<Output = Result<bool>> + Send;
+    /// Something the last connection used is gone, so nothing may bring that connection back.
+    fn forget_connection(&self) -> impl Future<Output = Result<()>> + Send;
     fn set_kill_switch(&self, on: bool) -> impl Future<Output = Result<()>> + Send;
     fn traffic(&self) -> impl Future<Output = Result<Value>> + Send;
     fn observation(&self) -> impl Future<Output = Result<Value>> + Send;
@@ -85,6 +111,8 @@ pub struct App<P> {
     pub platform: P,
     http: Client,
     geo_dir: PathBuf,
+    /// Two downloads at once would write over each other.
+    geo_update: tokio::sync::Mutex<()>,
     sources: Sources,
     version: String,
     /// The release the last check found: the only one that can be installed.
@@ -97,12 +125,24 @@ fn field<T: DeserializeOwned>(args: &Value, name: &str) -> Result<T> {
 
 impl<P: Platform> App<P> {
     pub fn new(platform: P, store: Arc<Store>, geo_dir: PathBuf, version: &str) -> Result<Self> {
+        Self::with_sources(platform, store, geo_dir, version, Sources::default())
+    }
+
+    /// With the rule files from somewhere else, for tests.
+    pub fn with_sources(
+        platform: P,
+        store: Arc<Store>,
+        geo_dir: PathBuf,
+        version: &str,
+        sources: Sources,
+    ) -> Result<Self> {
         Ok(Self {
             store,
             platform,
             http: net::client(version)?,
             geo_dir,
-            sources: Sources::default(),
+            geo_update: tokio::sync::Mutex::new(()),
+            sources,
             version: version.into(),
             update: Mutex::new(None),
         })
@@ -128,11 +168,13 @@ impl<P: Platform> App<P> {
             "update_settings" => done(self.update_settings(field(&args, "patch")?)),
             "remove_server" => {
                 let id: String = field(&args, "id")?;
-                done(self.store.update(|s| s.remove_server(&id)))
+                self.store.update(|s| s.remove_server(&id))?;
+                done(self.platform.forget_connection().await)
             }
             "remove_profile" => {
                 let id: String = field(&args, "id")?;
-                done(portal::remove_profile(&self.store, &self.http, &id).await)
+                portal::remove_profile(&self.store, &self.http, &id).await?;
+                done(self.platform.forget_connection().await)
             }
             "add_from_text" => {
                 let (text, name): (String, Option<String>) = (field(&args, "text")?, field(&args, "name")?);
@@ -262,6 +304,14 @@ impl<P: Platform> App<P> {
     }
 
     async fn update_geo(&self, settings: &Settings) -> Result<i64> {
+        let before = geo::updated_at(&self.geo_dir);
+        let _alone = self.geo_update.lock().await;
+        let now = geo::updated_at(&self.geo_dir);
+        let ready = geo::readiness(&self.store, &self.geo_dir, &self.sources, settings, now_ms());
+        if now != before && ready == Readiness::Ready {
+            // Another download brought what this one was asked for while it waited.
+            return Ok(now);
+        }
         geo::update(&self.store, &self.http, &self.geo_dir, &self.sources, settings).await
     }
 
@@ -298,11 +348,7 @@ impl<P: Platform> App<P> {
         if !self.is_active() {
             return Ok(());
         }
-        let target = match self.store.get().selection() {
-            Selection::Pinned(server) => server_tag(&server.id),
-            Selection::Auto => String::new(),
-        };
-        if !self.platform.set_target(&target).await? {
+        if !self.platform.set_target(&Choice::of(&self.store.get())).await? {
             self.connect().await?;
         }
         Ok(())
@@ -369,15 +415,14 @@ impl<P: Platform> App<P> {
 }
 
 fn connection(state: &State, geo: bool) -> Result<Start> {
-    let (fallback, target, server) = match state.selection() {
-        Selection::Pinned(server) => (Some(server), server_tag(&server.id), Some(server.name.clone())),
-        Selection::Auto => (state.fastest(), String::new(), None),
+    let fallback = match state.selection() {
+        Selection::Pinned(server) => Some(server),
+        Selection::Auto => state.fastest(),
     };
     let fallback = fallback.ok_or_else(|| AppError::new("no_servers_yet", "no servers"))?;
     Ok(Start {
         config: build_vpn_config(&state.servers(), fallback, &state.settings, geo),
-        target,
-        server,
+        choice: Choice::of(state),
         settings: state.settings.clone(),
     })
 }
@@ -463,7 +508,11 @@ mod tests {
             let made = connection(state, true).unwrap();
             assert_eq!(made.config["outbounds"][2]["tag"], "s-y");
             let fallback = made.config["routing"]["balancers"][0]["fallbackTag"].clone();
-            (made.target, made.server, fallback.as_str().unwrap().to_string())
+            (
+                made.choice.target,
+                made.choice.server,
+                fallback.as_str().unwrap().to_string(),
+            )
         };
         assert_eq!(target(&state), ("s-a".into(), Some("a".into()), "s-a".into()));
         state.selected_id = Some(AUTO_ID.into());

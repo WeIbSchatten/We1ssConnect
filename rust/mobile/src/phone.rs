@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use app_core::app::{Platform, Start, Tools};
+use app_core::app::{Choice, Platform, Start, Tools};
 use app_core::config::Endpoint;
 use app_core::error::{AppError, Result};
 use app_core::model::BalancerStrategy;
@@ -106,16 +106,16 @@ impl Phone {
 }
 
 /// The notification's title: the pinned server, or how one is picked.
-fn title(start: &Start) -> String {
-    let russian = start.settings.language != "en";
-    let round_robin = start.settings.balancer == BalancerStrategy::RoundRobin;
+fn title(choice: &Choice) -> String {
+    let russian = choice.language != "en";
+    let round_robin = choice.balancer == BalancerStrategy::RoundRobin;
     let automatic = match (russian, round_robin) {
         (true, false) => "Авто (самый быстрый)",
         (true, true) => "Авто (по кругу)",
         (false, false) => "Auto (fastest)",
         (false, true) => "Auto (round robin)",
     };
-    start.server.clone().unwrap_or_else(|| automatic.into())
+    choice.server.clone().unwrap_or_else(|| automatic.into())
 }
 
 impl Platform for Phone {
@@ -164,9 +164,9 @@ impl Platform for Phone {
         }
         let settings = &start.settings;
         let request = json!({
-            "title": title(&start),
+            "title": title(&start.choice),
             "config": start.config.to_string(),
-            "target": start.target,
+            "target": start.choice.target,
             "appMode": settings.app_mode,
             "apps": settings.apps,
             "killSwitch": settings.kill_switch,
@@ -179,8 +179,14 @@ impl Platform for Phone {
         self.kotlin.ask("stop", Value::Null).await
     }
 
-    async fn set_target(&self, target: &str) -> Result<bool> {
-        self.kotlin.ask("set_target", json!({"target": target})).await
+    async fn set_target(&self, choice: &Choice) -> Result<bool> {
+        let args = json!({"target": choice.target, "title": title(choice)});
+        self.kotlin.ask("set_target", args).await
+    }
+
+    /// The tile and "Always-on VPN" connect without the app, with what the service remembers.
+    async fn forget_connection(&self) -> Result<()> {
+        self.kotlin.ask("forget_connection", Value::Null).await
     }
 
     async fn set_kill_switch(&self, on: bool) -> Result<()> {

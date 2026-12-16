@@ -15,8 +15,10 @@ serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 url.workspace = true
+rustls.workspace = true
 
 [dev-dependencies]
+rustls-native-certs = "0.8"
 tempfile.workspace = true
 
 [lints]

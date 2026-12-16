@@ -46,6 +46,16 @@ notified() {
   return 1
 }
 
+# A request of another program: only the tunnel brings it to the server, unlike Xray's own probes.
+tunnelled() {
+  for _ in 1 2 3 4 5; do
+    adb shell "echo | nc -w 3 8.8.4.4 $1" > /dev/null 2>&1
+    grep -q "accepted tcp:8.8.4.4:$1" "$SERVER_LOG" && return 0
+    sleep 2
+  done
+  return 1
+}
+
 adb root && sleep 3 && adb wait-for-device
 adb install -r apk/*-x86_64.apk || exit 1
 
@@ -86,15 +96,15 @@ echo "data of 1.11.5: OK"
 
 # The app looks for updates as it opens: an HTTPS request from Rust.
 sleep 5
-adb shell cat "$data/files/log.txt" 2> /dev/null | grep -E "check_update|did not open" && fail "a request or the data failed"
+adb shell cat "$data/files/log.txt" 2> /dev/null | grep -E "check_update: network|did not (open|start)" && fail "a request or the data failed"
 
 tap "Подключить" || fail "no Connect button"
 shows 'text="Подключено"' 20 || fail "did not connect"
 sleep 8
 adb exec-out screencap -p > smoke/connected.png
-grep -q "accepted" "$SERVER_LOG" || fail "nothing reached the server"
+tunnelled 7001 || fail "other programs do not go through the tunnel"
 notified || fail "no notification"
-echo "connection: OK, $(grep -c accepted "$SERVER_LOG") requests at the server"
+echo "connection: OK"
 
 # The About card is at the bottom of a long list; uiautomator only sees what is on screen.
 adb shell am start -a android.intent.action.VIEW -d "we1ssconnect://settings" "$pkg" > /dev/null
@@ -109,17 +119,15 @@ adb exec-out screencap -p > smoke/settings.png
 # The window is gone, as after a reboot; the tile brings the last connection back on its own.
 adb shell am force-stop "$pkg"
 sleep 3
-before="$(grep -c accepted "$SERVER_LOG")"
 tile="$pkg/com.we1bschatten.xrayvpn.VpnTileService"
 adb shell cmd statusbar add-tile "$tile"
 sleep 3
 adb shell cmd statusbar click-tile "$tile"
 notified || fail "the tile did not connect"
+tunnelled 7002 || fail "the tile's connection carries nothing"
 adb shell input keyevent KEYCODE_HOME
 adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 > /dev/null
 shows 'text="Подключено"' 20 || fail "the opened app does not know about the tile's connection"
-sleep 8
-[[ "$(grep -c accepted "$SERVER_LOG")" -gt "$before" ]] || fail "the tile's connection carries nothing"
 echo "tile: OK"
 
 tap "Отключить" || fail "no Disconnect button"

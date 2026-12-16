@@ -1,12 +1,18 @@
 //! The phone's side of the app against a Kotlin side that only remembers what it was asked.
 
+#[path = "../../app-core/tests/common/mod.rs"]
+mod common;
+
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use app_core::error::Result;
+use app_core::geo::Sources;
+use app_core::state::Store;
+use common::{TestServer, reply};
 use serde_json::{Value, json};
-use we1ssconnect::phone::Android;
+use we1ssconnect::phone::{Android, Phone};
 use we1ssconnect::start::{App, open};
 
 #[derive(Default)]
@@ -179,4 +185,46 @@ async fn a_change_reaches_the_screens() {
         ("state", &json!("f"))
     );
     assert!(!events[0].1.to_string().contains("\"t1\""));
+}
+
+#[tokio::test]
+async fn a_switch_names_the_new_server_and_a_removed_one_is_forgotten() {
+    let (fake, dir) = (Arc::new(Fake::default()), tempfile::tempdir().unwrap());
+    fake.answer("old_data", json!({"ok": {"state.v1": old_state()}}));
+    fake.answer("status", json!({"ok": {"state": "connected", "error": null}}));
+    fake.answer("set_target", json!({"ok": true}));
+    let app = start(&fake, dir.path()).await;
+    app.call("select_server", json!({"id": "f"})).await.unwrap();
+    app.call("apply_selection", Value::Null).await.unwrap();
+    assert_eq!(
+        fake.asked("set_target"),
+        [json!({"target": "s-f", "title": "🇫🇮 Финляндия"})]
+    );
+    assert!(fake.asked("forget_connection").is_empty());
+    app.call("remove_server", json!({"id": "f"})).await.unwrap();
+    assert_eq!(fake.asked("forget_connection").len(), 1);
+}
+
+/// A refresh in the background and one from the settings used to write over each other's file.
+#[tokio::test]
+async fn rule_files_are_downloaded_once_at_a_time() {
+    let (fake, dir) = (Arc::new(Fake::default()), tempfile::tempdir().unwrap());
+    let server = TestServer::start().await;
+    for _ in 0..4 {
+        server.push(reply(200, "rules"));
+    }
+    let device = json!({"name": "Pixel 8", "abi": "arm64-v8a", "updates": dir.path()});
+    let phone = Phone::new(fake, serde_json::from_value(device).unwrap());
+    let store = Arc::new(Store::open(dir.path().join("store.json")).unwrap());
+    store.update(|s| s.settings.ru_direct = true).unwrap();
+    let sources = Sources {
+        lite: vec![server.base.clone()],
+        full: Vec::new(),
+    };
+    let app = Arc::new(App::with_sources(phone, store, dir.path().join("geo"), "1", sources).unwrap());
+    let update = || app.call("update_geo", Value::Null);
+    let (first, second) = tokio::join!(update(), update());
+    assert!(first.unwrap().as_i64().unwrap() > 0);
+    second.unwrap();
+    assert_eq!(server.lines(), ["GET /geoip.dat", "GET /geosite.dat"]);
 }

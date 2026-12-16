@@ -14,9 +14,12 @@ object AppLog {
   private val SECRETS = listOf(
     Regex("""\b[a-z][a-z0-9+.-]*://\S+""", RegexOption.IGNORE_CASE),
     Regex("""\[?[0-9a-f]{0,4}(:[0-9a-f]{0,4}){3,}]?(:\d+)?""", RegexOption.IGNORE_CASE),
+    Regex("""\[?[0-9a-f]{1,4}::[0-9a-f]{0,4}]?(:\d+)?""", RegexOption.IGNORE_CASE),
     Regex("""[0-9a-f]{8}-[0-9a-f-]{27}""", RegexOption.IGNORE_CASE),
     Regex("""[\p{L}\d_-]+(\.[\p{L}\d_-]+)+(:\d+)?"""),
     Regex("""[A-Za-z0-9+/_=-]{20,}"""),
+    Regex("""\b[\w-]+:\d{2,5}\b"""),
+    Regex("""\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{6,16}\b""", RegexOption.IGNORE_CASE),
   )
 
   fun clean(text: String): String = SECRETS.fold(text) { out, secret -> secret.replace(out, "…") }

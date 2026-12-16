@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use app_core::error::Result;
-use app_core::state::Store;
+use app_core::state::{self, Store};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
@@ -53,12 +53,12 @@ fn import(android: &dyn Android, file: &Path) -> Result<()> {
         if kept.is_empty() {
             return Ok(());
         }
+        state::save(file, &kept)?;
+        // The new name has to survive a power loss before the old copy goes.
+        #[cfg(unix)]
         if let Some(dir) = file.parent() {
-            std::fs::create_dir_all(dir)?;
+            std::fs::File::open(dir)?.sync_all()?;
         }
-        let part = file.with_added_extension("part");
-        std::fs::write(&part, Value::Object(kept).to_string())?;
-        std::fs::rename(&part, file)?;
     }
     android.ask("forget_old_data", "null").map(drop)
 }

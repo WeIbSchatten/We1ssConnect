@@ -6,10 +6,10 @@ use std::path::PathBuf;
 
 use app_core::geo::{Dataset, Readiness, Sources, dataset, readiness, update, updated_at};
 use app_core::model::Settings;
-use app_core::net::{client, download};
+use app_core::net::{client, download, download_unless_stalled};
 use app_core::updater::{Update, check, compare_versions};
 use app_core::{now_ms, state::Store};
-use common::{Files, TestServer, files, reply, store_in};
+use common::{Files, Reply, TestServer, files, reply, store_in};
 use serde_json::{Value, json};
 
 fn settings(v: Value) -> Settings {
@@ -153,6 +153,24 @@ async fn a_failed_download_keeps_the_old_file() {
         (std::fs::read_to_string(&target).unwrap().as_str(), seen),
         ("fresh", vec![(5, 5)])
     );
+}
+
+/// Throttled networks let a connection open and then pass nothing.
+#[tokio::test]
+async fn a_stalled_download_ends() {
+    let (server, f) = (TestServer::start().await, files());
+    let (hold, gate) = tokio::sync::oneshot::channel();
+    server.push(Reply {
+        gate: Some(gate),
+        ..reply(200, "late")
+    });
+    let (http, target) = (client("1").unwrap(), f.dir.path().join("geoip.dat"));
+    let limit = std::time::Duration::from_millis(50);
+    let err = download_unless_stalled(&http, &server.base, &target, limit, |_, _| {})
+        .await
+        .unwrap_err();
+    assert_eq!(err.message, "the download stalled");
+    drop(hold);
 }
 
 #[test]

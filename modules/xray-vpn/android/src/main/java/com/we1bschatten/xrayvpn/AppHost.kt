@@ -78,7 +78,11 @@ class AppHost private constructor(private val context: Context) {
       XrayVpnService.stop(context)
       null
     }
-    "set_target" -> XrayVpnService.setTarget(context, args.getString("target"))
+    "set_target" -> XrayVpnService.setTarget(context, args.getString("target"), args.getString("title"))
+    "forget_connection" -> {
+      XrayVpnService.forgetRequest(context)
+      null
+    }
     "set_kill_switch" -> {
       XrayVpnService.setKillSwitch(context, args.getBoolean("on"))
       null

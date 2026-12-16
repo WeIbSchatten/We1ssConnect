@@ -147,15 +147,18 @@ class XrayVpnService : VpnService() {
      * Pins a server of the running Xray, "" lets the balancer pick again. Also remembered for a
      * restart of the core and for the tile. False when no Xray runs to pin it on.
      */
-    fun setTarget(context: Context, target: String): Boolean {
-      if (!XrayCore.isRunning()) return false
-      XrayCore.setBalancerTarget(BALANCER, target)
-      running?.retarget(target)
-      lastRequest(context)?.let { (request, title) ->
+    fun setTarget(context: Context, target: String, title: String): Boolean {
+      if (running?.retarget(target, title) != true) return false
+      lastRequest(context)?.let { (request, _) ->
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
           .edit().putString(LAST_REQUEST, request.withTarget(target).toJson(title)).apply()
       }
       return true
+    }
+
+    /** A server or a profile was removed: the tile must not connect with it. */
+    fun forgetRequest(context: Context) {
+      context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(LAST_REQUEST).apply()
     }
 
     @Volatile private var running: XrayVpnService? = null
@@ -185,9 +188,15 @@ class XrayVpnService : VpnService() {
     AppLog.catchCrashes(applicationContext)
   }
 
+  /** Under the lock, so a restart of the core meanwhile cannot pin the old server again. */
   @Synchronized
-  private fun retarget(target: String) {
+  private fun retarget(target: String, name: String): Boolean {
+    if (!XrayCore.isRunning()) return false
+    XrayCore.setBalancerTarget(BALANCER, target)
     current = current?.withTarget(target)
+    title = name
+    showNotification()
+    return true
   }
 
   private fun publish(next: State, error: String? = null) {

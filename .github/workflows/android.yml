@@ -176,11 +176,14 @@ jobs:
           tools="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)"
           gh release download --repo "$GITHUB_REPOSITORY" --pattern '*-arm64-v8a.apk' --dir "$RUNNER_TEMP/old"
           facts() {
-            "$tools/aapt2" dump badging "$1" | grep -oE "^package: name='[^']+'"
-            "$tools/apksigner" verify --print-certs "$1" | grep -i "SHA-256 digest" | head -1
+            "$tools/aapt2" dump badging "$1" | grep -oE "^package: name='[^']+'" || exit 1
+            "$tools/apksigner" verify --print-certs "$1" | grep -im1 "SHA-256 digest" || exit 1
           }
-          facts "$RUNNER_TEMP"/old/*.apk | tee old.txt
-          facts dist/*-arm64-v8a.apk | tee new.txt
+          code() { "$tools/aapt2" dump badging "$1" | grep -oE "versionCode='[0-9]+" | grep -oE "[0-9]+"; }
+          [[ "$(code dist/*-arm64-v8a.apk)" -ge "$(code "$RUNNER_TEMP"/old/*.apk)" ]]
+          set -o pipefail
+          (facts "$RUNNER_TEMP"/old/*.apk) | tee old.txt
+          (facts dist/*-arm64-v8a.apk) | tee new.txt
           if ! diff old.txt new.txt; then
             # A pull request from a fork has no key and cannot match.
             [[ -n "$HAS_KEY" ]] && exit 1

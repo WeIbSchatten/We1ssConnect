@@ -26,6 +26,9 @@ class XrayVpnModule : Module() {
   private val context: Context
     get() = appContext.reactContext ?: throw CodedException("ERR_NO_CONTEXT", "React context is gone", null)
 
+  /** Outlives the React context, which a change of language replaces while commands still run. */
+  private lateinit var application: Context
+
   /** Commands wait for the network or for the user, so each has a thread of its own. */
   private val commands = Executors.newCachedThreadPool()
   private var vpnAnswer: CompletableFuture<Boolean>? = null
@@ -46,8 +49,9 @@ class XrayVpnModule : Module() {
     Events("onEvent")
 
     OnCreate {
-      AppLog.catchCrashes(context.applicationContext)
-      AppHost.start(context)
+      application = context.applicationContext
+      AppLog.catchCrashes(application)
+      AppHost.start(application)
       AppHost.listeners.add(forward)
       XrayVpnService.addListener(statusListener)
       AppHost.askForVpn = ::askForVpn
@@ -68,7 +72,7 @@ class XrayVpnModule : Module() {
         val answer = RustCore.call(command, args)
         if (answer.startsWith("{\"error\"")) {
           val error = JSONObject(answer).getJSONObject("error")
-          AppLog.write(context, "$command: " + error.optString("code") + " " + error.optString("message"))
+          AppLog.write(application, "$command: " + error.optString("code") + " " + error.optString("message"))
         }
         promise.resolve(answer)
       }

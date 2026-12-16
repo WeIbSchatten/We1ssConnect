@@ -13,6 +13,9 @@ class AppLogTest {
       "bad link vless://id@host:1?a=b#Name here" to "bad link … here",
       "user ce8d33df-3a64-4f10-8f9b-91c3a8e0c005 unknown" to "user … unknown",
       "key xQ2f8Zr1kLm90TtYpOaBcDeFgH12 rejected" to "key … rejected",
+      "dial [2a05::1]:443 failed" to "dial … failed",
+      "dial router:8443 failed" to "dial … failed",
+      "short id 6ba85179e30d4fc2 refused" to "short id … refused",
       "server unreachable" to "server unreachable",
       "VPN permission was revoked" to "VPN permission was revoked",
     )) {

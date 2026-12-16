@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-use app_core::app::{Platform, Start};
+use app_core::app::{Choice, Platform, Start};
 use app_core::config::Endpoint;
 use app_core::error::{AppError, Result};
 use app_core::model::DesktopMode;
@@ -96,7 +96,7 @@ impl Platform for Desktop {
         }
         let request = Connect {
             config: desktop_config(start.config, &self.geo_dir, inbounds),
-            target: start.target,
+            target: start.choice.target,
             mode: start.settings.desktop_mode,
             kill_switch: start.settings.kill_switch,
         };
@@ -110,8 +110,13 @@ impl Platform for Desktop {
         Ok(())
     }
 
-    async fn set_target(&self, target: &str) -> Result<bool> {
-        self.session.set_target(target).await
+    async fn set_target(&self, choice: &Choice) -> Result<bool> {
+        self.session.set_target(&choice.target).await
+    }
+
+    /// Only the app itself connects here.
+    async fn forget_connection(&self) -> Result<()> {
+        Ok(())
     }
 
     async fn set_kill_switch(&self, on: bool) -> Result<()> {

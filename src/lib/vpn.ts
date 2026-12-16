@@ -41,13 +41,12 @@ export function isActive(): boolean {
 /** Resolves with a warning to show when the tunnel went up without part of the routing rules. */
 export async function connect(): Promise<string | undefined> {
   await saved();
-  const geo = await call<boolean>('connect');
   // Android 13+: without it the "connected" notification, and the app in the system's list of
   // running apps, stay hidden. The VPN works either way, so a refusal is not an error.
   if (Platform.OS === 'android' && Number(Platform.Version) >= 33) {
-    void PermissionsAndroid.request('android.permission.POST_NOTIFICATIONS').catch(() => undefined);
+    await PermissionsAndroid.request('android.permission.POST_NOTIFICATIONS').catch(() => undefined);
   }
-  return geo ? undefined : t('geoUnavailable');
+  return (await call<boolean>('connect')) ? undefined : t('geoUnavailable');
 }
 
 export function disconnect(): void {

@@ -6,10 +6,13 @@ use std::time::Duration;
 use reqwest::header::HeaderMap;
 use reqwest::{Client, Method, StatusCode};
 use tokio::io::AsyncWriteExt;
+use tokio::time::timeout;
 
 use crate::error::{AppError, Result};
 
 const MAX_BODY: usize = 16 << 20;
+/// Nothing arrives for this long: the download is given up.
+const STALLED: Duration = Duration::from_secs(60);
 /// About every 512 KB, so progress events do not flood the window.
 const PROGRESS_STEP: u64 = 512 << 10;
 
@@ -18,28 +21,83 @@ pub fn client(version: &str) -> Result<Client> {
         .user_agent(format!("We1ssConnect/{version}"))
         .connect_timeout(Duration::from_secs(15));
     #[cfg(target_os = "android")]
-    let builder = android_roots()
-        .into_iter()
-        .fold(builder, reqwest::ClientBuilder::add_root_certificate);
+    let builder = builder.use_preconfigured_tls(roots::tls(roots::android())?);
     Ok(builder.build()?)
 }
 
 /// The authorities Android trusts. rustls looks for them only where Linux keeps them, and without
-/// any it refuses every server. Newer systems update them in the first folder.
-#[cfg(target_os = "android")]
-fn android_roots() -> Vec<reqwest::Certificate> {
-    const FOLDERS: [&str; 2] = ["/apex/com.android.conscrypt/cacerts", "/system/etc/security/cacerts"];
-    let read = |folder: &str| -> Vec<reqwest::Certificate> {
+/// any it refuses every server.
+#[cfg(any(target_os = "android", test))]
+mod roots {
+    use std::path::Path;
+    use std::sync::Arc;
+
+    use rustls::pki_types::CertificateDer;
+    use rustls::pki_types::pem::PemObject;
+    use rustls::{ClientConfig, RootCertStore};
+
+    use crate::error::{AppError, Result};
+
+    /// Newer systems update theirs in the first folder.
+    #[cfg(target_os = "android")]
+    pub fn android() -> RootCertStore {
+        ["/apex/com.android.conscrypt/cacerts", "/system/etc/security/cacerts"]
+            .into_iter()
+            .map(|folder| read(folder.as_ref()))
+            .find(|roots| !roots.is_empty())
+            .unwrap_or_else(RootCertStore::empty)
+    }
+
+    /// Skips what rustls cannot use: a vendor's odd certificate must not stop the app.
+    pub fn read(folder: &Path) -> RootCertStore {
         let files = std::fs::read_dir(folder).into_iter().flatten().flatten();
-        files
-            .filter_map(|f| reqwest::Certificate::from_pem(&std::fs::read(f.path()).ok()?).ok())
-            .collect()
-    };
-    FOLDERS
-        .into_iter()
-        .map(read)
-        .find(|roots| !roots.is_empty())
-        .unwrap_or_default()
+        let found = files.filter_map(|f| CertificateDer::from_pem_slice(&std::fs::read(f.path()).ok()?).ok());
+        let mut roots = RootCertStore::empty();
+        roots.add_parsable_certificates(found);
+        roots
+    }
+
+    pub fn tls(roots: RootCertStore) -> Result<ClientConfig> {
+        // The provider reqwest itself brings, the same on the computer.
+        #[allow(deprecated)]
+        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let mut config = ClientConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()
+            .map_err(AppError::other)?
+            .with_root_certificates(roots)
+            .with_no_client_auth();
+        config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+        Ok(config)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use base64::Engine;
+        use base64::prelude::BASE64_STANDARD;
+
+        use super::*;
+
+        #[test]
+        fn an_odd_certificate_does_not_stop_the_app() {
+            let dir = tempfile::tempdir().unwrap();
+            let pem = |der: &[u8]| {
+                let body = BASE64_STANDARD.encode(der);
+                format!("-----BEGIN CERTIFICATE-----\n{body}\n-----END CERTIFICATE-----\nCertificate:\n  text\n")
+            };
+            let good = rustls_native_certs::load_native_certs().certs;
+            let good = good
+                .into_iter()
+                .find(|c| RootCertStore::empty().add(c.clone()).is_ok())
+                .unwrap();
+            std::fs::write(dir.path().join("1.0"), pem(b"not a certificate")).unwrap();
+            std::fs::write(dir.path().join("2.0"), pem(&good)).unwrap();
+            std::fs::write(dir.path().join("3.0"), "no PEM here").unwrap();
+            let roots = read(dir.path());
+            assert_eq!(roots.len(), 1);
+            let client = reqwest::Client::builder().use_preconfigured_tls(tls(roots).unwrap());
+            client.build().unwrap();
+        }
+    }
 }
 
 pub struct Response {
@@ -92,17 +150,29 @@ pub async fn request(client: &Client, method: Method, url: &str, options: Reques
 }
 
 /// Saves a file under a temporary name first, so a broken download never replaces a good file.
-pub async fn download(client: &Client, url: &str, target: &Path, mut progress: impl FnMut(u64, u64)) -> Result<()> {
+pub async fn download(client: &Client, url: &str, target: &Path, progress: impl FnMut(u64, u64)) -> Result<()> {
+    download_unless_stalled(client, url, target, STALLED, progress).await
+}
+
+/// A slow download may take any time; one where nothing arrives for `limit` ends.
+pub async fn download_unless_stalled(
+    client: &Client,
+    url: &str,
+    target: &Path,
+    limit: Duration,
+    mut progress: impl FnMut(u64, u64),
+) -> Result<()> {
+    let stalled = |_| AppError::new("network", "the download stalled");
     let part = target.with_added_extension("part");
     let result = async {
-        let mut res = client.get(url).timeout(Duration::from_secs(600)).send().await?;
+        let mut res = timeout(limit, client.get(url).send()).await.map_err(stalled)??;
         if res.status() != StatusCode::OK {
             return Err(AppError::other(format!("HTTP {}", res.status().as_u16())));
         }
         let total = res.content_length().unwrap_or(0);
         let mut file = tokio::fs::File::create(&part).await?;
         let (mut done, mut reported) = (0, 0);
-        while let Some(chunk) = res.chunk().await? {
+        while let Some(chunk) = timeout(limit, res.chunk()).await.map_err(stalled)?? {
             file.write_all(&chunk).await?;
             done += chunk.len() as u64;
             if done - reported >= PROGRESS_STEP {
