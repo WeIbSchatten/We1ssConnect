@@ -1,6 +1,21 @@
 import Constants from 'expo-constants';
 import XrayVpn from 'xray-vpn';
 
+import type { Profile } from './types';
+
+/** A login whose password was right and which waits for a code. */
+export interface HeldLogin {
+  base: string;
+  login: string;
+  challenge: string;
+  method: 'totp' | 'email';
+  emailHint: string;
+  /** two_factor_required, or why the code was not mailed; a recovery code works anyway. */
+  error: string;
+}
+
+export type LoginStep = { profile: Profile } | { held: HeldLogin };
+
 export interface Fetched {
   status: number;
   body: string;

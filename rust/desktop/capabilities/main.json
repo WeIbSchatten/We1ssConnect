@@ -19,6 +19,8 @@
     "allow-geo-updated-at",
     "allow-install-update",
     "allow-login",
+    "allow-verify-login",
+    "allow-resend-login-code",
     "allow-observation",
     "allow-open-url",
     "allow-ping-all",

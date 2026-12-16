@@ -97,6 +97,8 @@ fn main() {
             app::geo_updated_at,
             app::install_update,
             app::login,
+            app::verify_login,
+            app::resend_login_code,
             app::observation,
             app::open_url,
             app::ping_all,

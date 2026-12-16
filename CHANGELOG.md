@@ -8,6 +8,7 @@ The full history with details is in the documentation:
 
 - Computer: the app for Windows and Linux is rewritten in Rust. The screens are the same; servers, logins and settings are kept.
 - Computer: company profiles. When the We1ssBoard panel (1.13.0 or later) allows employees to connect only through We1ssConnect, the app shows no servers, addresses or links and picks the server itself.
+- Two-factor login: if you turned the protection on in the client portal, the app asks for the code from your authenticator app or mail, or for a recovery code.
 - Computer: disconnecting puts back the proxy settings you had; before, your own proxy was switched off.
 - Computer: the kill switch now watches the server you picked; before, it watched the fastest one and could miss that yours was lost.
 - Computer: a crash of the Xray core no longer closes the app; the delay of Hysteria2 servers is shown on a Russian Windows.

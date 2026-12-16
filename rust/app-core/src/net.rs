@@ -35,7 +35,7 @@ impl Response {
 #[derive(Default)]
 pub struct Request<'a> {
     pub token: Option<&'a str>,
-    pub headers: &'a [(&'static str, &'static str)],
+    pub headers: &'a [(&'a str, &'a str)],
     pub json: Option<serde_json::Value>,
 }
 

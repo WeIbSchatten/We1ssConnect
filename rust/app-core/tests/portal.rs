@@ -31,13 +31,33 @@ async fn env() -> Env {
 }
 
 impl Env {
-    async fn login_at(&self, address: &str, login: &str, password: &str) -> Result<Profile, AppError> {
+    async fn start_login(&self, address: &str, login: &str, password: &str) -> Result<LoginStep, AppError> {
         let credentials = Credentials {
             address,
             login,
             password,
+            language: "ru",
         };
         app_core::portal::login(&self.store, &self.http, &FakeLinks, credentials, "KD-WORKSTATION").await
+    }
+
+    async fn login_at(&self, address: &str, login: &str, password: &str) -> Result<Profile, AppError> {
+        match self.start_login(address, login, password).await? {
+            LoginStep::Done(profile) => Ok(*profile),
+            LoginStep::Held(held) => panic!("held: {held:?}"),
+        }
+    }
+
+    async fn hold(&self, status: u16, body: Value) -> HeldLogin {
+        self.server.push(reply(status, body.to_string()));
+        match self.start_login(&self.server.base, " a.smirnova ", "secret-pass").await {
+            Ok(LoginStep::Held(held)) => held,
+            other => panic!("not held: {other:?}"),
+        }
+    }
+
+    async fn verify(&self, held: &HeldLogin, code: &str) -> Result<Profile, AppError> {
+        app_core::portal::verify(&self.store, &self.http, &FakeLinks, held, code).await
     }
 
     async fn login(&self, token: &str) -> Profile {
@@ -125,7 +145,7 @@ async fn a_refused_login_reports_the_reason_and_saves_nothing() {
         (403, r#"{"error":"must_change_password"}"#, "must_change_password", None),
         (
             403,
-            r#"{"error":"two_factor_required","challenge":"c"}"#,
+            r#"{"error":"two_factor_required","challenge":"c","method":"unknown"}"#,
             "two_factor_required",
             None,
         ),
@@ -299,5 +319,78 @@ async fn the_panel_refusals_of_the_policy_keep_their_codes() {
         e.server.push(reply(403, json!({"error": code}).to_string()));
         assert_eq!(e.refresh(&id).await.unwrap_err().code, code);
         assert!(!e.expired());
+    }
+}
+
+fn required(method: &str) -> Value {
+    json!({"error": "two_factor_required", "challenge": "ch-1", "method": method, "emailHint": "i•••@corp.example"})
+}
+
+#[tokio::test]
+async fn a_second_factor_holds_the_login_until_its_code() {
+    let e = env().await;
+    let held = e.hold(403, required("totp")).await;
+    assert!(e.store.get().profiles.is_empty());
+    assert_eq!((held.method.as_str(), held.login.as_str()), ("totp", "a.smirnova"));
+
+    e.server.push(reply(400, r#"{"error":"wrong_code"}"#));
+    assert_eq!(e.verify(&held, "000000").await.unwrap_err().code, "wrong_code");
+    assert!(e.store.get().profiles.is_empty());
+
+    e.server.push(reply(200, r#"{"token":"t1"}"#));
+    e.server.push(reply(200, SUB));
+    let profile = e.verify(&held, " 123 456 ").await.unwrap();
+    assert_eq!(profile.servers.len(), 2);
+    assert_eq!(e.store.get().profiles[0].account.as_ref().unwrap().token, "t1");
+    let asked = e.server.asked();
+    assert_eq!(
+        e.server.lines(),
+        [
+            "POST /portal/api/login",
+            "POST /portal/api/login/verify",
+            "POST /portal/api/login/verify",
+            "GET /portal/api/sub"
+        ]
+    );
+    let body: Value = serde_json::from_str(&asked[2].body).unwrap();
+    assert_eq!(body, json!({"challenge": "ch-1", "code": "123 456"}));
+}
+
+#[tokio::test]
+async fn a_held_login_goes_on_at_the_server_that_answered() {
+    let e = env().await;
+    e.server.push(reply(404, ""));
+    e.server.push(reply(403, required("totp").to_string()));
+    let typed = format!("{}/sub/abc123", e.server.base);
+    let Ok(LoginStep::Held(held)) = e.start_login(&typed, "a", "pw").await else {
+        panic!("not held");
+    };
+    assert_eq!(held.base, e.server.base);
+}
+
+#[tokio::test]
+async fn mails_the_code_again_in_the_language_of_the_app() {
+    let e = env().await;
+    let held = e.hold(403, required("email")).await;
+    assert_eq!(held.email_hint, "i•••@corp.example");
+    assert_eq!(e.server.asked()[0].header("accept-language"), Some("ru"));
+
+    e.server.push(reply(204, ""));
+    resend(&e.http, &held).await.unwrap();
+    e.server
+        .push(reply(429, r#"{"error":"too_many_attempts"}"#).header("Retry-After", "40"));
+    let err = resend(&e.http, &held).await.unwrap_err();
+    assert_eq!((err.code.as_str(), err.retry_after), ("too_many_attempts", Some(40)));
+    assert_eq!(e.server.lines()[1..], ["POST /portal/api/login/resend"; 2]);
+}
+
+/// The mail did not go out, but a recovery code still ends the login.
+#[tokio::test]
+async fn a_login_is_held_even_when_the_code_was_not_mailed() {
+    let e = env().await;
+    for (status, error) in [(503, "email_unavailable"), (429, "too_many_attempts")] {
+        let mut body = required("email");
+        body["error"] = error.into();
+        assert_eq!(e.hold(status, body).await.error, error);
     }
 }

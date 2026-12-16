@@ -19,6 +19,12 @@ export function portalErrorText(err: unknown, base: string): string {
       return t('appUpdateRequired');
     case 'directory_restricted':
       return t('directoryRestricted');
+    case 'wrong_code':
+      return t('codeWrong');
+    case 'login_expired':
+      return t('loginEnded');
+    case 'email_unavailable':
+      return t('codeNotMailed');
     default:
       return t('loginFailed', { code: err.code });
   }

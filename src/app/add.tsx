@@ -4,13 +4,15 @@ import { useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { alert } from '@/components/dialog';
+import { LoginCode } from '@/components/LoginCode';
 import { Button, Muted, Segmented } from '@/components/ui';
 import { loginToPortal, portalErrorText } from '@/lib/account';
 import { column } from '@/lib/layout';
 import { t } from '@/lib/i18n';
-import { portalBase } from '@/lib/portal';
+import { portalBase, type HeldLogin } from '@/lib/portal';
 import { addFromText } from '@/lib/subscription';
 import { usePalette } from '@/lib/theme';
+import type { Profile } from '@/lib/types';
 
 type Mode = 'link' | 'login';
 
@@ -24,6 +26,7 @@ export default function Add() {
   const [base, setBase] = useState(params.base ?? '');
   const [login, setLogin] = useState(params.login ?? '');
   const [password, setPassword] = useState('');
+  const [held, setHeld] = useState<HeldLogin>();
   const [busy, setBusy] = useState(false);
   const field = [styles.name, { color: p.text, backgroundColor: p.surface, borderColor: p.border }];
 
@@ -44,13 +47,18 @@ export default function Add() {
     }
   }
 
+  function loggedIn(profile: Profile) {
+    alert(t('logIn'), profile.restricted ? t('loggedInCompany') : t('loggedIn', { n: profile.servers.length }));
+    router.back();
+  }
+
   async function logIn() {
     setBusy(true);
     try {
-      const profile = await loginToPortal(base, login, password);
+      const step = await loginToPortal(base, login, password);
       setPassword('');
-      alert(t('logIn'), profile.restricted ? t('loggedInCompany') : t('loggedIn', { n: profile.servers.length }));
-      router.back();
+      if ('held' in step) setHeld(step.held);
+      else loggedIn(step.profile);
     } catch (e) {
       let shown = base;
       try {
@@ -58,12 +66,19 @@ export default function Add() {
       } catch {
         // An empty address already failed inside loginToPortal with its own message.
       }
-      alert(t('error'), portalErrorText(e, shown));
+      alert(t('logIn'), portalErrorText(e, shown));
     } finally {
       setBusy(false);
     }
   }
 
+  if (held) {
+    return (
+      <ScrollView contentContainerStyle={[styles.page, column]} keyboardShouldPersistTaps="handled">
+        <LoginCode held={held} onDone={loggedIn} onBack={() => setHeld(undefined)} />
+      </ScrollView>
+    );
+  }
   return (
     <ScrollView contentContainerStyle={[styles.page, column]} keyboardShouldPersistTaps="handled">
       <Segmented<Mode>

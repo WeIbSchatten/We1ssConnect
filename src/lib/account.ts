@@ -2,7 +2,8 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import XrayVpn from 'xray-vpn';
 
-import { portalBase, portalErrorFrom, request } from './portal';
+import { lang } from './i18n';
+import { portalBase, portalErrorFrom, request, type Fetched, type HeldLogin, type LoginStep } from './portal';
 import { getState, removeProfile, upsertProfile } from './store';
 import { fetchSubscription } from './subscription';
 import type { Profile } from './types';
@@ -15,7 +16,7 @@ const JSON_HEADERS = { 'Content-Type': 'application/json' };
  * Logs in to the panel's client portal and saves its subscription as a profile; the password is
  * sent once and never stored. Logging in again with the same server and login refreshes that profile.
  */
-export async function loginToPortal(address: string, login: string, password: string): Promise<Profile> {
+export async function loginToPortal(address: string, login: string, password: string): Promise<LoginStep> {
   let base = portalBase(address);
   const body = JSON.stringify({
     login: login.trim(),
@@ -23,7 +24,7 @@ export async function loginToPortal(address: string, login: string, password: st
     client: 'app',
     device: deviceLabel(XrayVpn.deviceName?.() ?? Constants.deviceName, Platform.OS),
   });
-  const post = (root: string) => request('POST', `${root}/portal/api/login`, { headers: JSON_HEADERS, body });
+  const post = (root: string) => request('POST', `${root}/portal/api/login`, { headers: { ...JSON_HEADERS, 'Accept-Language': lang }, body });
   let res = await post(base);
   // A pasted subscription link carries the subscription path; the portal sits at the server root.
   const origin = new URL(base).origin;
@@ -31,13 +32,42 @@ export async function loginToPortal(address: string, login: string, password: st
     base = origin;
     res = await post(base);
   }
+  const held = heldLogin(res, base, login.trim());
+  return held ? { held } : { profile: await finishLogin(res, base, login.trim()) };
+}
+
+function heldLogin(res: Fetched, base: string, login: string): HeldLogin | undefined {
+  try {
+    const { challenge, method, emailHint, error } = JSON.parse(res.body) as HeldLogin;
+    return challenge && (method === 'totp' || method === 'email')
+      ? { base, login, challenge, method, emailHint, error }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Ends a held login with a code from the app or the mail, or with a recovery code. */
+export async function verifyLogin(held: HeldLogin, code: string): Promise<Profile> {
+  const body = JSON.stringify({ challenge: held.challenge, code: code.trim() });
+  const res = await request('POST', `${held.base}/portal/api/login/verify`, { headers: JSON_HEADERS, body });
+  return finishLogin(res, held.base, held.login);
+}
+
+export async function resendLoginCode(held: HeldLogin): Promise<void> {
+  const body = JSON.stringify({ challenge: held.challenge });
+  const res = await request('POST', `${held.base}/portal/api/login/resend`, { headers: JSON_HEADERS, body });
+  if (res.status !== 204) throw portalErrorFrom(res);
+}
+
+async function finishLogin(res: Fetched, base: string, login: string): Promise<Profile> {
   if (res.status !== 200) throw portalErrorFrom(res);
   const { token } = JSON.parse(res.body) as { token: string };
 
   const existing = getState().profiles.find(
-    (p) => p.account?.base === base && p.account.login.toLowerCase() === login.trim().toLowerCase(),
+    (p) => p.account?.base === base && p.account.login.toLowerCase() === login.toLowerCase(),
   );
-  const account = { base, login: existing?.account?.login ?? login.trim(), token };
+  const account = { base, login: existing?.account?.login ?? login, token };
   const profile = await fetchSubscription(`${base}/portal/api/sub`, existing, account);
   upsertProfile(profile);
   if (existing?.account && existing.account.token !== token) void signOut(existing.account);

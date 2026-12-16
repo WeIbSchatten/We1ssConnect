@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 
+import { loginToPortal, verifyLogin } from './account.web';
 import { portalErrorText, refreshErrorText, vpnErrorText } from './errors';
 import { toError } from './native.web';
 import { getState, hasServers, saved, selectServer, updateSettings } from './store.web';
@@ -76,4 +77,37 @@ test('a partly failed refresh names the subscriptions that failed', async () => 
     { name: 'Home', error: { code: 'other', message: 'HTTP 502' } },
   ];
   await expect(refreshAll()).rejects.toThrow('Work: Требуется вход\nHome: HTTP 502');
+});
+
+const held = {
+  base: 'https://vpn.example',
+  login: 'a.smirnova',
+  challenge: 'ch-1',
+  method: 'email' as const,
+  emailHint: 'i•••@corp.example',
+  error: 'two_factor_required',
+};
+
+test('a login with a second factor is held, then ends with the saved profile', async () => {
+  const profile = { id: 'p1', name: 'Work', updatedAt: 0, servers: [] };
+  answers.login = () => ({ held });
+  await expect(loginToPortal('vpn.example', 'a.smirnova', 'pw')).resolves.toEqual({ held });
+  expect(native.mock.calls.at(-1)).toEqual([
+    'login',
+    { address: 'vpn.example', login: 'a.smirnova', password: 'pw', language: 'ru' },
+  ]);
+
+  answers.verify_login = () => 'p1';
+  answers.snapshot = () => ({ state: { ...initial, profiles: [profile] } });
+  await expect(verifyLogin(held, '123456')).resolves.toEqual(profile);
+  expect(native.mock.calls).toContainEqual(['verify_login', { held, code: '123456' }]);
+});
+
+test('refusals of the second step have their own texts', async () => {
+  answers.verify_login = () => Promise.reject({ code: 'wrong_code', message: 'wrong_code' });
+  const err = await verifyLogin(held, '0').catch((e: unknown) => e);
+  expect(portalErrorText(err, held.base)).toBe('Неверный код');
+  const text = (code: string) => portalErrorText(toError({ code, message: code }), held.base);
+  expect(text('login_expired')).toBe('Эта попытка входа завершена. Введите пароль ещё раз.');
+  expect(text('email_unavailable')).toMatch(/^Не удалось отправить код/);
 });

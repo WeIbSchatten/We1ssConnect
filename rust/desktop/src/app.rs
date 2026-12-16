@@ -223,20 +223,47 @@ pub async fn add_from_text(app: Shared<'_>, text: String, name: Option<String>, 
     subscription::add_from_text(&app.store, &app.http, &links, &text, name.as_deref(), &group_name).await
 }
 
-/// Logs in and returns the id of the profile; the password goes nowhere but to the server.
+/// What the window gets from a login: the id of the saved profile, or a login that waits for a code.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum LoginAnswer {
+    Id(String),
+    Held(portal::HeldLogin),
+}
+
+/// Logs in with a password, which goes nowhere but to the server.
 #[tauri::command]
-pub async fn login(app: Shared<'_>, address: String, login: String, password: String) -> Result<String> {
+pub async fn login(
+    app: Shared<'_>,
+    address: String,
+    login: String,
+    password: String,
+    language: String,
+) -> Result<LoginAnswer> {
     let links = app.session.system().tools().await?;
     let credentials = portal::Credentials {
         address: &address,
         login: &login,
         password: &password,
+        language: &language,
     };
-    Ok(
-        portal::login(&app.store, &app.http, &links, credentials, &system::device_name())
-            .await?
-            .id,
-    )
+    let step = portal::login(&app.store, &app.http, &links, credentials, &system::device_name()).await?;
+    Ok(match step {
+        portal::LoginStep::Done(profile) => LoginAnswer::Id(profile.id),
+        portal::LoginStep::Held(held) => LoginAnswer::Held(held),
+    })
+}
+
+/// Ends a held login and returns the id of the profile.
+#[tauri::command]
+pub async fn verify_login(app: Shared<'_>, held: portal::HeldLogin, code: String) -> Result<String> {
+    let links = app.session.system().tools().await?;
+    Ok(portal::verify(&app.store, &app.http, &links, &held, &code).await?.id)
+}
+
+#[tauri::command]
+pub async fn resend_login_code(app: Shared<'_>, held: portal::HeldLogin) -> Result<()> {
+    portal::resend(&app.http, &held).await
 }
 
 #[tauri::command]

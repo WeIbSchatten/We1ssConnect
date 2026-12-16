@@ -12,6 +12,8 @@ const COMMANDS: &[&str] = &[
     "geo_updated_at",
     "install_update",
     "login",
+    "verify_login",
+    "resend_login_code",
     "observation",
     "open_url",
     "ping_all",
