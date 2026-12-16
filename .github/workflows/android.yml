@@ -265,7 +265,11 @@ jobs:
           mkdir -p screen && import -window root screen/linux.png || true
           cat "$RUNNER_TEMP/app.log"
           echo "ready after ${second}s, pid ${pid:-none}"
-          if [[ -z "$pid" || "$second" == 60 ]]; then
+          # An open but empty window has two or three colours; the home screen has hundreds.
+          colours="$(identify -format %k screen/linux.png)"
+          echo "colours on the screen: $colours"
+          if [[ -z "$pid" || "$second" == 60 || "$colours" -lt 50 ]]; then
+            ps -ef | grep -i webkit | grep -v grep || true
             [[ -z "$pid" ]] || sudo gdb -p "$pid" -batch -ex "thread apply all bt 14" 2>/dev/null | tail -120
             exit 1
           fi

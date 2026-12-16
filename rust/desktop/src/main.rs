@@ -69,7 +69,21 @@ fn forward_changes(handle: &tauri::AppHandle, app: &Arc<App>) {
     });
 }
 
+/// WebKitGTK's GPU path leaves the window empty on NVIDIA's driver and without a GPU; these screens
+/// do not need it. The user's own choice in the environment wins.
+#[cfg(target_os = "linux")]
+#[allow(unsafe_code)]
+fn draw_without_gpu_buffers() {
+    const SWITCH: &str = "WEBKIT_DISABLE_DMABUF_RENDERER";
+    if std::env::var_os(SWITCH).is_none() {
+        // SAFETY: called first in main, while no other thread can read the environment.
+        unsafe { std::env::set_var(SWITCH, "1") };
+    }
+}
+
 fn main() {
+    #[cfg(target_os = "linux")]
+    draw_without_gpu_buffers();
     let built = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|handle, _, _| window::show(handle)))
         .invoke_handler(tauri::generate_handler![
