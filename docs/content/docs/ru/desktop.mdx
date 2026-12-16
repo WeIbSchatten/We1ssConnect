@@ -22,15 +22,28 @@ description: "Настольная версия использует те же �
 
 ## Linux
 
-Нужны GTK 3 и WebKitGTK 4.1, а для значка в трее — AppIndicator. В Ubuntu 22.04+ и Debian 12+:
+Одна команда для Ubuntu 22.04+, Linux Mint 21+, Debian 12+, Fedora, Arch, openSUSE и систем на их основе:
 
 ```bash
-sudo apt install libgtk-3-0 libwebkit2gtk-4.1-0 libayatana-appindicator3-1
-chmod +x we1ssconnect-desktop-*-linux-amd64
-./we1ssconnect-desktop-*-linux-amd64
+curl -fsSL https://raw.githubusercontent.com/WeIbSchatten/We1ssConnect/main/install.sh | sh
 ```
 
-Без AppIndicator приложение работает, но значка в трее нет, и закрытие окна завершает его.
+Запускайте без `sudo`: команда сама спросит пароль, чтобы поставить системные библиотеки (GTK 3,
+WebKitGTK 4.1, AppIndicator, polkit). Сама программа ставится вашему пользователю в `~/.local/bin` и
+появляется в меню приложений. Та же команда обновляет её.
+
+Удалить, сохранив серверы и настройки:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/WeIbSchatten/We1ssConnect/main/install.sh | sh -s -- --uninstall
+```
+
+Не подходят Alpine и другие системы на musl, NixOS и процессоры ARM. В Fedora Silverblue и других
+неизменяемых системах команда подскажет, какие пакеты добавить через `rpm-ostree`.
+
+Можно и вручную: скачайте файл из релиза, поставьте те же библиотеки, затем `chmod +x` и запустите.
+Без AppIndicator приложение работает, но значка в трее нет, и закрытие окна завершает его. В GNOME
+для значка нужно расширение AppIndicator; в Ubuntu оно уже включено.
 
 Системный прокси включается в GNOME (через `gsettings`) и KDE (через `kwriteconfig`).
 В других окружениях укажите прокси в программе или браузере вручную.

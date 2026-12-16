@@ -4,6 +4,11 @@ The full history with details is in the documentation:
 [русский](https://weibschatten.github.io/We1ssConnect/ru/docs/help/history/) ·
 [English](https://weibschatten.github.io/We1ssConnect/docs/help/history/).
 
+## 1.14.1
+
+- Linux: installs with one command on Ubuntu, Mint, Debian, Fedora, Arch, openSUSE and systems based on them; the same command updates and removes it.
+- Linux: the program runs on Ubuntu 22.04, Debian 12 and Mint 21 again; 1.14.0 asked for a newer system and did not start there.
+
 ## 1.14.0
 
 - Computer: the app for Windows and Linux is rewritten in Rust. The screens are the same; servers, logins and settings are kept.

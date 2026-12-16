@@ -23,15 +23,28 @@ VPN tunnel.
 
 ## Linux
 
-GTK 3 and WebKitGTK 4.1 are needed, and AppIndicator for the tray icon. On Ubuntu 22.04+ and Debian 12+:
+One command for Ubuntu 22.04+, Linux Mint 21+, Debian 12+, Fedora, Arch, openSUSE and systems based on them:
 
 ```bash
-sudo apt install libgtk-3-0 libwebkit2gtk-4.1-0 libayatana-appindicator3-1
-chmod +x we1ssconnect-desktop-*-linux-amd64
-./we1ssconnect-desktop-*-linux-amd64
+curl -fsSL https://raw.githubusercontent.com/WeIbSchatten/We1ssConnect/main/install.sh | sh
 ```
 
-Without AppIndicator the app works, but has no tray icon, and closing the window quits it.
+Run it without `sudo`: it asks for the password itself to install the system libraries (GTK 3,
+WebKitGTK 4.1, AppIndicator, polkit). The program itself goes to `~/.local/bin` of your user and
+appears in the applications menu. The same command updates it.
+
+To remove it and keep servers and settings:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/WeIbSchatten/We1ssConnect/main/install.sh | sh -s -- --uninstall
+```
+
+Alpine and others on musl, NixOS and ARM processors are not supported. On Fedora Silverblue and other
+immutable systems the command tells which packages to add with `rpm-ostree`.
+
+By hand: download the file from the release, install the same libraries, then `chmod +x` and run it.
+Without AppIndicator the app works, but has no tray icon, and closing the window quits it. GNOME
+needs the AppIndicator extension for the icon; Ubuntu has it on.
 
 The system proxy is set on GNOME (via `gsettings`) and KDE (via `kwriteconfig`). Elsewhere, set
 the proxy in the program or browser by hand.

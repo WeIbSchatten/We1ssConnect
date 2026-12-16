@@ -21,6 +21,14 @@
 - Плитка в шторке, автообновление подписок, обновление приложения из него самого.
 - Тёмная, светлая и AMOLED-темы, русский и английский язык.
 
+## Linux
+
+Ubuntu 22.04+, Mint 21+, Debian 12+, Fedora, Arch, openSUSE · установка и обновление, без `sudo` · install and update, without `sudo`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/WeIbSchatten/We1ssConnect/main/install.sh | sh
+```
+
 ## Роутеры OpenWrt
 
 Клиент для OpenWrt 24.10 и 25.12 на sing-box из фида: подписки We1ssBoard и ключи, балансировщик
