@@ -365,7 +365,7 @@ jobs:
 
   macos:
     if: ${{ !inputs.openwrt_only && contains(fromJSON('["", "all", "macos"]'), inputs.only || 'all') }}
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
