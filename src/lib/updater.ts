@@ -60,6 +60,7 @@ export async function checkForUpdate(): Promise<Update | undefined> {
 
 /** Checks once in a while on its own, quietly. */
 export function autoCheck(): void {
+  if (!XrayVpn.updates) return;
   if (Date.now() - state.checkedAt < 6 * 3600_000) return;
   checkForUpdate().catch(() => undefined);
 }

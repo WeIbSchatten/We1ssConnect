@@ -15,7 +15,7 @@ function AppIcon({ id }: { id: string }) {
   const [uri, setUri] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
-    if (!icons.has(id)) icons.set(id, XrayVpn.appIcon(id).catch(() => null));
+    if (!icons.has(id)) icons.set(id, (XrayVpn.appIcon?.(id) ?? Promise.resolve(null)).catch(() => null));
     void icons.get(id)!.then((v) => alive && setUri(v));
     return () => {
       alive = false;
@@ -33,7 +33,7 @@ export default function Apps() {
   const [system, setSystem] = useState(false);
 
   useEffect(() => {
-    XrayVpn.installedApps().then(setApps, () => setApps([]));
+    void XrayVpn.installedApps?.().then(setApps, () => setApps([]));
   }, []);
 
   const chosen = useMemo(() => new Set(selected), [selected]);

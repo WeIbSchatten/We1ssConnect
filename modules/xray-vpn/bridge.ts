@@ -1,5 +1,6 @@
-// Android: the way to the logic in Rust (rust/mobile), through android/…/XrayVpnModule.kt.
+// Phones: the way to the logic in Rust (rust/mobile), through XrayVpnModule.kt and XrayVpnModule.swift.
 import { requireNativeModule, type EventSubscription } from 'expo';
+import { Platform } from 'react-native';
 
 import type { InstalledApp, Snapshot, SystemParts } from './types';
 
@@ -8,13 +9,16 @@ interface Native {
   /** A command and its arguments as JSON; the answer is {"ok": value} or {"error": {…}}. */
   call(command: string, args: string): Promise<string>;
   addListener(event: 'onEvent', listener: (e: { name: string; data: string }) => void): EventSubscription;
+  shareLog(): void;
+}
+
+interface AndroidNative extends Native {
   setLanguage(language: string): void;
   installedApps(): Promise<InstalledApp[]>;
   appIcon(packageName: string): Promise<string | null>;
   backgroundAllowed(): boolean;
   allowBackground(): void;
   openVpnSettings(): void;
-  shareLog(): void;
 }
 
 const native = requireNativeModule<Native>('XrayVpn');
@@ -48,12 +52,21 @@ function first(): Snapshot | undefined {
 
 export const initial = first();
 
-export const system: SystemParts = {
-  setLanguage: (language) => native.setLanguage(language),
-  installedApps: () => native.installedApps(),
-  appIcon: (id) => native.appIcon(id),
-  backgroundAllowed: () => native.backgroundAllowed(),
-  allowBackground: () => native.allowBackground(),
-  openVpnSettings: () => native.openVpnSettings(),
-  shareLog: () => native.shareLog(),
-};
+function androidParts(android: AndroidNative): SystemParts {
+  return {
+    updates: true,
+    setLanguage: (language) => android.setLanguage(language),
+    installedApps: () => android.installedApps(),
+    appIcon: (id) => android.appIcon(id),
+    backgroundAllowed: () => android.backgroundAllowed(),
+    allowBackground: () => android.allowBackground(),
+    openVpnSettings: () => android.openVpnSettings(),
+    shareLog: () => android.shareLog(),
+  };
+}
+
+/** iOS has no per-app routing for ordinary VPNs, and no app may update itself. */
+export const system: SystemParts =
+  Platform.OS === 'ios'
+    ? { updates: false, shareLog: () => native.shareLog() }
+    : androidParts(native as AndroidNative);

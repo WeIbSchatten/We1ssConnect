@@ -443,6 +443,105 @@ jobs:
           name: we1ssconnect-macos-universal
           path: dist/*.dmg
 
+  # iPhone and iPad: the app and its VPN extension. Without an Apple account the .ipa has no valid
+  # signature, and the simulator cannot run a VPN, so here it only opens.
+  ios:
+    if: ${{ !inputs.openwrt_only && contains(fromJSON('["", "all", "ios"]'), inputs.only || 'all') }}
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/cache@v5
+        id: libs
+        with:
+          path: modules/xray-vpn/ios/Frameworks
+          key: ios-libs-${{ hashFiles('core/*.go', 'core/go.*', 'rust/app-core/**', 'rust/mobile/**', 'rust/Cargo.lock', 'modules/xray-vpn/ios/rust/**', 'scripts/build-ios-libs.sh') }}
+      - uses: actions/setup-go@v7
+        if: steps.libs.outputs.cache-hit != 'true'
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+      - name: Build Xray and the app's logic
+        if: steps.libs.outputs.cache-hit != 'true'
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal --component clippy
+          rustup default 1.100.1
+          rustup target add aarch64-apple-ios
+          (cd rust && cargo clippy --locked -p mobile --target aarch64-apple-ios -- -D warnings)
+          scripts/build-ios-libs.sh
+      - run: npm ci
+      - name: Stamp the version
+        run: |
+          version="${RELEASE_VERSION#v}"
+          [[ -n "$version" ]] || version="$(jq -r .expo.version app.json)"
+          jq --arg v "$version" '.expo.version = $v | .expo.ios.buildNumber = $v' app.json > app.json.tmp && mv app.json.tmp app.json
+          echo "APP_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Generate the Xcode project
+        env:
+          LANG: en_US.UTF-8
+        run: |
+          npx expo prebuild --platform ios --no-install --clean
+          gem list -i xcodeproj > /dev/null || sudo gem install xcodeproj cocoapods --no-document
+          ruby scripts/ios-add-tunnel.rb
+          (cd ios && pod install)
+      - name: Build for the simulator
+        run: |
+          set -o pipefail
+          xcodebuild -workspace ios/We1ssConnect.xcworkspace -scheme We1ssConnect -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee simulator.log | grep -E "error:|warning: .*xray-vpn|BUILD" | head -60 \
+            || { grep -nE "error|ld:" simulator.log | head -60; exit 1; }
+      - name: Open it in the simulator
+        run: |
+          app="$(ls -d build/Build/Products/Release-iphonesimulator/*.app)"
+          ls "$app/PlugIns"
+          device="$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][-1].udid')"
+          xcrun simctl boot "$device" && xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" "$app"
+          bundle=com.we1bschatten.we1ssconnect
+          mkdir -p screen
+          xcrun simctl launch "$device" "$bundle"
+          sleep 20
+          xcrun simctl io "$device" screenshot screen/ios-home.png
+          xcrun simctl openurl "$device" "we1ssconnect://settings"
+          sleep 6
+          xcrun simctl io "$device" screenshot screen/ios-settings.png
+          xcrun simctl openurl "$device" "we1ssconnect://add?url=vless%3A%2F%2Fce8d33df-3a64-4f10-8f9b-91c3a8e0c005%40203.0.113.7%3A443%23Test"
+          sleep 6
+          xcrun simctl io "$device" screenshot screen/ios-add.png
+          xcrun simctl spawn "$device" launchctl list | grep "$bundle"
+          data="$(xcrun simctl get_app_container "$device" "$bundle" data)"
+          log="$(find "$data" "$(dirname "$data")/../Shared" -name log.txt 2> /dev/null | head -1)"
+          [[ -z "$log" ]] || cat "$log"
+          [[ -z "$log" ]] || ! grep -E "did not open|did not start" "$log"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screen-ios
+          path: screen/
+          if-no-files-found: ignore
+      - name: Build for iPhones
+        run: |
+          set -o pipefail
+          xcodebuild -workspace ios/We1ssConnect.xcworkspace -scheme We1ssConnect -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 \
+            | tee device.log | grep -E "error:|BUILD" | head -60 || { grep -nE "error|ld:" device.log | head -60; exit 1; }
+          app="$(ls -d build/Build/Products/Release-iphoneos/*.app)"
+          # An ad-hoc signature keeps the entitlements, which a signing tool needs to see.
+          codesign --force --sign - --entitlements modules/xray-vpn/ios/Tunnel/Tunnel.entitlements "$app/PlugIns/Tunnel.appex"
+          codesign --force --sign - --entitlements modules/xray-vpn/ios/Tunnel/Tunnel.entitlements "$app"
+          mkdir -p Payload dist && cp -R "$app" Payload/
+          zip -qry "dist/we1ssconnect-ios-$APP_VERSION-unsigned.ipa" Payload
+          ls -l dist; du -sh "$app" "$app/PlugIns/Tunnel.appex"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: we1ssconnect-ios
+          path: dist/
+
   # Installs the program with install.sh on the distributions people use, and opens it.
   linux-install:
     if: ${{ !inputs.openwrt_only && contains(fromJSON('["", "all", "desktop"]'), inputs.only || 'all') }}

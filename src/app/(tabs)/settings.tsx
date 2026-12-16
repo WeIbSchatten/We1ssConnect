@@ -35,7 +35,7 @@ export default function Settings() {
   function setLanguage(v: Language) {
     if (v === lang) return;
     updateSettings({ language: v });
-    XrayVpn.setLanguage(v);
+    XrayVpn.setLanguage?.(v);
     // Every screen reads the language once, so the app starts over in the new one.
     saved()
       .then(() => reloadAppAsync())
@@ -153,23 +153,23 @@ export default function Settings() {
             />
             <Muted>{t('desktopModeHint')}</Muted>
           </View>
-        ) : (
+        ) : XrayVpn.openVpnSettings ? (
           <Row
             icon="lock-closed-outline"
             title={t('systemLockdown')}
             subtitle={t('systemLockdownHint')}
-            onPress={() => XrayVpn.openVpnSettings?.()}
+            onPress={XrayVpn.openVpnSettings}
           />
-        )}
+        ) : null}
       </Card>
 
       <SectionTitle>{t('routing')}</SectionTitle>
       <Card style={styles.group}>
-        {/* The desktop routes through the system proxy, which cannot tell programs apart. */}
-        {Platform.OS !== 'web' && (
+        {/* Neither a computer nor an iPhone lets this app tell programs apart. */}
+        {XrayVpn.installedApps && (
           <Row first icon="apps-outline" title={t('perApp')} subtitle={mode + count} onPress={() => router.push('/apps')} />
         )}
-        {toggle('bypassLan', 'home-outline', t('bypassLan'), t('bypassLanHint'), true, Platform.OS === 'web')}
+        {toggle('bypassLan', 'home-outline', t('bypassLan'), t('bypassLanHint'), true, !XrayVpn.installedApps)}
         {toggle('ruDirect', 'flag-outline', t('ruDirect'), t('ruDirectHint'), true)}
         {toggle('blockAds', 'ban-outline', t('blockAds'), t('blockAdsHint'), true)}
         <Row
@@ -259,22 +259,26 @@ export default function Settings() {
         />
       </Card>
 
-      <SectionTitle>{t('updates')}</SectionTitle>
-      <UpdateCard notes style={{ marginBottom: 12 }} />
-      <Card style={styles.group}>
-        <Row
-          first
-          icon="sync-outline"
-          title={updater.checking ? t('checking') : t('checkUpdates')}
-          subtitle={t('versionNow', { v: Constants.expoConfig?.version ?? '' })}
-          onPress={updater.checking ? undefined : onCheck}
-        />
-      </Card>
+      {XrayVpn.updates && (
+        <>
+          <SectionTitle>{t('updates')}</SectionTitle>
+          <UpdateCard notes style={{ marginBottom: 12 }} />
+          <Card style={styles.group}>
+            <Row
+              first
+              icon="sync-outline"
+              title={updater.checking ? t('checking') : t('checkUpdates')}
+              subtitle={t('versionNow', { v: Constants.expoConfig?.version ?? '' })}
+              onPress={updater.checking ? undefined : onCheck}
+            />
+          </Card>
+        </>
+      )}
 
       <SectionTitle>{t('about')}</SectionTitle>
       <Card style={{ gap: 6 }}>
         <Muted>{t('aboutText')}</Muted>
-        <Muted>{Platform.OS === 'web' ? t('desktopHint') : t('tileHint')}</Muted>
+        {Platform.OS !== 'ios' && <Muted>{Platform.OS === 'web' ? t('desktopHint') : t('tileHint')}</Muted>}
         <Muted>
           We1ssConnect {Constants.expoConfig?.version} · {t('core', { v: core })}
         </Muted>

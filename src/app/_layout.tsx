@@ -11,7 +11,7 @@ import { lang, t } from '@/lib/i18n';
 import { useIsLight, usePalette } from '@/lib/theme';
 
 // Notifications and the quick settings tile are drawn natively and read this.
-XrayVpn.setLanguage(lang);
+XrayVpn.setLanguage?.(lang);
 
 // WebKitGTK loses the answer for a font when the next one joins the page, and icons that wait for
 // it stay empty. Registered before the first render, the icon font counts as loaded at once.

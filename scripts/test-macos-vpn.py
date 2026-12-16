@@ -132,6 +132,7 @@ try:
     page = out("curl", "-sS", "--max-time", "15", "-o", "/dev/null", "-w", "%{http_code}", "https://www.gstatic.com/generate_204")
     expect(page == "204", f"a page opens ({page})")
 
+    print("memory, KB:", [l for l in out("ps", "-axo", "rss,command").splitlines() if "we1ssconnect-core --tun" in l and "sudo" not in l], flush=True)
     start(18931, config)
     expect(until(lambda: probe(7002)), "a reconnect keeps working")
     block = {"inbounds": config["inbounds"], "outbounds": [{"tag": "block", "protocol": "blackhole"}]}

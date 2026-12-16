@@ -8,7 +8,7 @@ import { usePalette } from '@/lib/theme';
 
 export default function Help() {
   const p = usePalette();
-  const articles = helpArticles(Platform.OS === 'web' ? 'desktop' : 'android');
+  const articles = helpArticles(Platform.OS === 'web' ? 'desktop' : Platform.OS === 'ios' ? 'ios' : 'android');
   return (
     <ScrollView style={{ backgroundColor: p.bg }} contentContainerStyle={[styles.page, column]}>
       {articles.map((a) => (

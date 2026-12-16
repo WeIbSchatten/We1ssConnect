@@ -87,6 +87,12 @@ func Replace(configJSON string) error {
 	return nil
 }
 
+// LimitMemory keeps Go's share small: iOS ends a VPN extension that takes more than 50 MB.
+func LimitMemory(megabytes int) {
+	debug.SetMemoryLimit(int64(megabytes) << 20)
+	debug.SetGCPercent(20)
+}
+
 // Stop closes the running instance, if any.
 func Stop() error {
 	mu.Lock()
