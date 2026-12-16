@@ -36,3 +36,31 @@ func TestTheSystemDNSFollowsTheTunnel(t *testing.T) {
 		t.Fatalf("a tunnel without its DNS: %v, stopped %v", err, fake.stops != stops)
 	}
 }
+
+// busyEngine refuses to start a few times, as macOS does right after a tunnel closed.
+type busyEngine struct {
+	fakeEngine
+	busy int
+}
+
+func (b *busyEngine) Start(config, target string) error {
+	if b.busy > 0 {
+		b.busy--
+		return errors.New("failed to start proxy > resource busy")
+	}
+	return b.fakeEngine.Start(config, target)
+}
+
+func TestAReconnectWaitsForTheOldTunnelToGo(t *testing.T) {
+	engine := &busyEngine{busy: 3}
+	vpn := newTunnel(engine)
+	vpn.takeDNS = func(string) (func(), error) { return func() {}, nil }
+	vpn.pause = 0
+	if err := vpn.Start("{}", ""); err != nil || engine.starts != 1 {
+		t.Fatalf("start = %v after %d starts, want one that worked", err, engine.starts)
+	}
+	engine.busy = 1000
+	if err := vpn.Start("{}", ""); err == nil {
+		t.Fatal("a tunnel that never comes free must be an error")
+	}
+}

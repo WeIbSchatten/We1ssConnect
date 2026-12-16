@@ -3,22 +3,31 @@ package helper
 import (
 	"encoding/json"
 	"net/netip"
+	"strings"
 	"sync"
+	"time"
 )
 
 // tunnel is the Engine of VPN mode: Xray, and the system's DNS for as long as it runs.
 type tunnel struct {
 	Engine
 	takeDNS func(server string) (func(), error)
+	pause   time.Duration
 
 	mu      sync.Mutex
 	release func()
 }
 
-func newTunnel(e Engine) *tunnel { return &tunnel{Engine: e, takeDNS: takeSystemDNS} }
+func newTunnel(e Engine) *tunnel { return &tunnel{Engine: e, takeDNS: takeSystemDNS, pause: 100 * time.Millisecond} }
 
 func (t *tunnel) Start(config, target string) error {
-	if err := t.Engine.Start(config, target); err != nil {
+	err := t.Engine.Start(config, target)
+	// macOS lets a closed tunnel go a moment later, and the next one has the same name.
+	for tries := 0; tries < 30 && err != nil && strings.HasSuffix(err.Error(), "resource busy"); tries++ {
+		time.Sleep(t.pause)
+		err = t.Engine.Start(config, target)
+	}
+	if err != nil {
 		return err
 	}
 	t.mu.Lock()
