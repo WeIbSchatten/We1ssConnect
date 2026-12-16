@@ -408,12 +408,12 @@ jobs:
           cargo clippy --workspace --all-targets -- -D warnings
           cargo test --workspace
           cargo test -p we1ssconnect -- --ignored --test-threads 1
-      - name: Build the disk image
-        run: scripts/build-macos.sh "$APP_VERSION"
       - name: Connect in VPN mode
         run: |
           (cd core && go build -mod=mod -o "$RUNNER_TEMP/xray" github.com/xtls/xray-core/main && git checkout go.mod go.sum)
-          python3 scripts/test-macos-vpn.py "$PWD/rust/target/macos/image/We1ssConnect.app/Contents/MacOS/we1ssconnect-core" "$RUNNER_TEMP/xray"
+          python3 scripts/test-macos-vpn.py "$PWD/rust/core-bin/we1ssconnect-core" "$RUNNER_TEMP/xray"
+      - name: Build the disk image
+        run: scripts/build-macos.sh "$APP_VERSION"
       - name: Install, open and remove
         run: |
           (cd dist && shasum -a 256 *.dmg > SHA256SUMS && cat SHA256SUMS)

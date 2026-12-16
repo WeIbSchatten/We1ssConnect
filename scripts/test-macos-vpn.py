@@ -74,6 +74,7 @@ config = {
          "streamSettings": {"network": "raw", "security": "none"}},
         {"tag": "dns-out", "protocol": "dns"},
     ],
+    "observatory": made["observatory"],
     "routing": {
         "balancers": [{"tag": "main", "selector": ["s-"], "fallbackTag": "s-a"}],
         "rules": [{"type": "field", "inboundTag": ["tun-in"], "port": "53", "outboundTag": "dns-out"},
