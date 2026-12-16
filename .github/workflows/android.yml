@@ -13,6 +13,11 @@ on:
         description: "Build only the OpenWrt packages; the apps are copied from the latest release"
         type: boolean
         default: false
+      only:
+        description: "Build one platform while working on it; never releases"
+        type: choice
+        options: [all, android, desktop, macos, ios]
+        default: all
   pull_request:
   push:
     branches: [main]
@@ -49,7 +54,7 @@ jobs:
         run: go vet ./... && go test ./...
 
   android:
-    if: ${{ !inputs.openwrt_only }}
+    if: ${{ !inputs.openwrt_only && contains(fromJSON('["", "all", "android"]'), inputs.only || 'all') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -198,7 +203,7 @@ jobs:
 
   # Windows and Linux: the same screens in a Tauri window; logic in Rust (rust/), Xray in Go (core/).
   desktop:
-    if: ${{ !inputs.openwrt_only }}
+    if: ${{ !inputs.openwrt_only && contains(fromJSON('["", "all", "desktop"]'), inputs.only || 'all') }}
     strategy:
       fail-fast: false
       matrix:
@@ -306,7 +311,7 @@ jobs:
             sleep 1
           done
           sleep 10
-          pid="$(pgrep -f '^dist/we1ssconnect-desktop' | head -1)"
+          pid="$(pgrep -f '^dist/we1ssconnect-desktop' | head -1 || true)"
           mkdir -p screen && import -window root screen/linux.png || true
           cat "$RUNNER_TEMP/app.log"
           echo "ready after ${second}s, pid ${pid:-none}"
@@ -314,7 +319,7 @@ jobs:
           colours="$(identify -format %k screen/linux.png)"
           echo "colours on the screen: $colours"
           # The three tabs and the Add button.
-          icons="$(grep -oE "icons=[0-9]+" "$RUNNER_TEMP/app.log" | tail -1 | cut -d= -f2)"
+          icons="$(grep -oE "icons=[0-9]+" "$RUNNER_TEMP/app.log" | tail -1 | cut -d= -f2 || true)"
           if [[ -z "$pid" || "$second" == 60 || "$colours" -lt 50 || "${icons:-0}" -lt 4 ]]; then
             ps -ef | grep -i webkit | grep -v grep || true
             [[ -z "$pid" ]] || sudo gdb -p "$pid" -batch -ex "thread apply all bt 14" 2>/dev/null | tail -120
@@ -359,7 +364,7 @@ jobs:
           path: dist/
 
   macos:
-    if: ${{ !inputs.openwrt_only }}
+    if: ${{ !inputs.openwrt_only && contains(fromJSON('["", "all", "macos"]'), inputs.only || 'all') }}
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
@@ -440,7 +445,7 @@ jobs:
 
   # Installs the program with install.sh on the distributions people use, and opens it.
   linux-install:
-    if: ${{ !inputs.openwrt_only }}
+    if: ${{ !inputs.openwrt_only && contains(fromJSON('["", "all", "desktop"]'), inputs.only || 'all') }}
     needs: desktop
     runs-on: ubuntu-latest
     strategy:
@@ -472,7 +477,7 @@ jobs:
 
   # The router packages (.ipk for OpenWrt 24.10, .apk for 25.12) ship in the same release.
   openwrt:
-    if: inputs.version || startsWith(github.ref, 'refs/tags/v')
+    if: (inputs.version && (inputs.only || 'all') == 'all') || startsWith(github.ref, 'refs/tags/v')
     uses: ./.github/workflows/openwrt.yml
     with:
       version: ${{ inputs.version || github.ref_name }}
@@ -511,7 +516,7 @@ jobs:
 
   # Installs the APK on an emulator and checks the data, a connection and the tile.
   smoke:
-    if: ${{ !inputs.openwrt_only }}
+    if: ${{ !inputs.openwrt_only && contains(fromJSON('["", "all", "android"]'), inputs.only || 'all') }}
     needs: android
     runs-on: ubuntu-latest
     steps:
