@@ -284,13 +284,13 @@ jobs:
 
       - name: Build for Linux
         if: runner.os == 'Linux'
-        working-directory: rust
         run: |
           # One file: the helper travels inside the program.
-          WE1SSCONNECT_EMBED_CORE="$WE1SSCONNECT_CORE" cargo build --release -p we1ssconnect
-          mkdir -p ../dist
-          cp target/release/we1ssconnect "../dist/we1ssconnect-desktop-${APP_VERSION}-${{ matrix.name }}"
-          ls -l ../dist
+          docker run --rm -v "$PWD:/src" -e WE1SSCONNECT_EMBED_CORE=/src/rust/core-bin/we1ssconnect-core \
+            mirror.gcr.io/library/ubuntu:22.04 bash /src/scripts/build-linux.sh
+          mkdir -p dist
+          cp rust/target/jammy/release/we1ssconnect "dist/we1ssconnect-desktop-${APP_VERSION}-${{ matrix.name }}"
+          ls -l dist
 
       - name: Start it on a virtual screen
         if: runner.os == 'Linux'
@@ -357,6 +357,38 @@ jobs:
         with:
           name: we1ssconnect-${{ matrix.name }}
           path: dist/
+
+  # Installs the program with install.sh on the distributions people use, and opens it.
+  linux-install:
+    if: ${{ !inputs.openwrt_only }}
+    needs: desktop
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - mirror.gcr.io/library/ubuntu:22.04
+          - mirror.gcr.io/library/ubuntu:24.04
+          - mirror.gcr.io/library/ubuntu:26.04
+          - mirror.gcr.io/library/debian:12
+          - mirror.gcr.io/library/debian:13
+          - docker.io/linuxmintd/mint22-amd64
+          - registry.fedoraproject.org/fedora:43
+          - registry.fedoraproject.org/fedora:latest
+          - ghcr.io/archlinux/archlinux:latest
+          - registry.opensuse.org/opensuse/tumbleweed:latest
+          - registry.opensuse.org/opensuse/leap:16.0
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: we1ssconnect-linux-amd64
+          path: files
+      - name: Install, open, update and remove
+        run: |
+          (cd files && sha256sum ./* | sed 's# \./# #' > SHA256SUMS && cat SHA256SUMS)
+          docker run --rm --privileged --shm-size 1g -v "$PWD/files:/files:ro" -v "$PWD:/src:ro" \
+            "${{ matrix.image }}" sh /src/scripts/test-install.sh
 
   # The router packages (.ipk for OpenWrt 24.10, .apk for 25.12) ship in the same release.
   openwrt:
