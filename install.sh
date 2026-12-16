@@ -1,10 +1,11 @@
 #!/bin/sh
-# Installs or updates We1ssConnect on a Linux computer, for the current user:
+# Installs or updates We1ssConnect on a Linux computer or a Mac, for the current user:
 #   curl -fsSL https://raw.githubusercontent.com/WeIbSchatten/We1ssConnect/main/install.sh | sh
 # Removes it, keeping servers and settings:
 #   curl -fsSL https://raw.githubusercontent.com/WeIbSchatten/We1ssConnect/main/install.sh | sh -s -- --uninstall
 #
-# The program goes to ~/.local/bin, so it can update itself. Only the system libraries need sudo.
+# On Linux the program goes to ~/.local/bin, so it can update itself; only the system libraries need
+# sudo. On a Mac it goes to Applications, and macOS does not block what did not come from a browser.
 # Everything is in functions: a download cut halfway runs nothing.
 set -eu
 
@@ -51,8 +52,27 @@ as_root() {
 	fi
 }
 
-check_system() {
-	[ "$(uname -s)" = Linux ] || die "этот установщик только для Linux." "this installer is for Linux only."
+# download <name pattern>: the release file into $tmp/$name, checked against the release's sums.
+download() {
+	fetch "$FILES/SHA256SUMS" "$tmp/sums" ||
+		die "GitHub не отвечает, проверьте интернет." "GitHub does not answer, check the internet access."
+	name="$(sed -n "s/^[0-9a-f]\{64\} [ *]\($1\)\$/\1/p" "$tmp/sums" | head -n 1)"
+	[ -n "$name" ] || die "в последнем релизе нет файла для этой системы." "the latest release has no file for this system."
+	say "Скачиваю $name…" "Downloading $name…"
+	fetch "$FILES/$name" "$tmp/$name" || die "не удалось скачать $name." "could not download $name."
+	check=sha256sum
+	command -v sha256sum > /dev/null 2>&1 || check="shasum -a 256"
+	(cd "$tmp" && grep " [ *]$name\$" sums | $check -c - > /dev/null 2>&1) ||
+		die "контрольная сумма не сошлась, файл повреждён. Запустите команду ещё раз." "the checksum does not match, the file is damaged. Run the command again."
+}
+
+make_tmp() {
+	tmp="$(mktemp -d)"
+	trap 'rm -rf "$tmp"' EXIT
+	trap 'exit 1' INT TERM
+}
+
+check_linux() {
 	case "$(uname -m)" in
 		x86_64 | amd64) ;;
 		*) die "пока есть только сборка x86_64, а у вас $(uname -m)." "there is only an x86_64 build, and this is $(uname -m)." ;;
@@ -132,22 +152,11 @@ write_menu_entry() {
 	command -v update-desktop-database > /dev/null 2>&1 && update-desktop-database -q "$(dirname "$entry")" || true
 }
 
-install_app() {
-	check_system
-	tmp="$(mktemp -d)"
-	trap 'rm -rf "$tmp"' EXIT
-	trap 'exit 1' INT TERM
-
-	fetch "$FILES/SHA256SUMS" "$tmp/sums" ||
-		die "GitHub не отвечает, проверьте интернет." "GitHub does not answer, check the internet access."
-	name="$(sed -n 's/^[0-9a-f]\{64\} [ *]\(we1ssconnect-desktop-[0-9.]*-linux-amd64\)$/\1/p' "$tmp/sums" | head -n 1)"
-	[ -n "$name" ] || die "в последнем релизе нет файла для Linux." "the latest release has no file for Linux."
-
+install_linux() {
+	check_linux
+	make_tmp
 	install_libraries || die "не удалось установить библиотеки." "the libraries were not installed."
-	say "Скачиваю $name…" "Downloading $name…"
-	fetch "$FILES/$name" "$tmp/$name" || die "не удалось скачать $name." "could not download $name."
-	(cd "$tmp" && grep " [ *]$name\$" sums | sha256sum -c - > /dev/null 2>&1) ||
-		die "контрольная сумма не сошлась, файл повреждён. Запустите команду ещё раз." "the checksum does not match, the file is damaged. Run the command again."
+	download 'we1ssconnect-desktop-[0-9.]*-linux-amd64'
 	chmod 755 "$tmp/$name"
 	check_libraries "$tmp/$name"
 
@@ -160,14 +169,67 @@ install_app() {
 		"Done. We1ssConnect is in the applications menu; from a terminal: $bin"
 }
 
-uninstall_app() {
+uninstall_linux() {
 	rm -f "$bin" "$entry" "$icon"
 	say "We1ssConnect удалён. Серверы и настройки остались в ~/.config/We1ssConnect." \
 		"We1ssConnect is removed. Servers and settings stay in ~/.config/We1ssConnect."
 }
 
+# Only an administrator may write to /Applications; everyone has a folder of their own.
+mac_app() {
+	for app in /Applications/We1ssConnect.app "$HOME/Applications/We1ssConnect.app"; do
+		[ -e "$app" ] && return 0
+	done
+	app=/Applications/We1ssConnect.app
+	[ -w /Applications ] || app="$HOME/Applications/We1ssConnect.app"
+}
+
+quit_mac() {
+	pkill -f "$app/Contents/MacOS/we1ssconnect\$" 2> /dev/null || return 0
+	# It puts the proxy settings back on its way out.
+	for _ in 1 2 3 4 5 6 7 8 9 10; do
+		pgrep -f "$app/Contents/MacOS/we1ssconnect\$" > /dev/null 2>&1 || return 0
+		sleep 1
+	done
+}
+
+install_mac() {
+	major="$(sw_vers -productVersion | cut -d. -f1)"
+	[ "$major" -ge 13 ] || die "нужна macOS 13 или новее." "macOS 13 or newer is needed."
+	[ "$(id -u)" != 0 ] || die "запустите без sudo." "run it without sudo."
+	make_tmp
+	download 'we1ssconnect-desktop-[0-9.]*-macos-universal.dmg'
+	mkdir "$tmp/volume"
+	hdiutil attach -nobrowse -readonly -quiet -mountpoint "$tmp/volume" "$tmp/$name" ||
+		die "не удалось открыть образ диска." "could not open the disk image."
+	ditto "$tmp/volume/We1ssConnect.app" "$tmp/We1ssConnect.app" || copied=no
+	hdiutil detach -quiet -force "$tmp/volume" || true
+	[ -z "${copied:-}" ] || die "не удалось скопировать приложение." "could not copy the app."
+
+	mac_app
+	quit_mac
+	mkdir -p "$(dirname "$app")"
+	rm -rf "$app"
+	mv "$tmp/We1ssConnect.app" "$app"
+	open "$app"
+	say "Готово. We1ssConnect в папке «Программы»: $app" "Done. We1ssConnect is in Applications: $app"
+}
+
+uninstall_mac() {
+	mac_app
+	quit_mac
+	rm -rf "$app"
+	say "We1ssConnect удалён. Серверы и настройки остались в ~/Library/Application Support/We1ssConnect." \
+		"We1ssConnect is removed. Servers and settings stay in ~/Library/Application Support/We1ssConnect."
+}
+
+case "$(uname -s)" in
+	Linux) system=linux ;;
+	Darwin) system=mac ;;
+	*) die "эта команда только для Linux и macOS." "this command is for Linux and macOS only." ;;
+esac
 case "${1:-}" in
-	"") install_app ;;
-	--uninstall) uninstall_app ;;
+	"") "install_$system" ;;
+	--uninstall) "uninstall_$system" ;;
 	*) die "неизвестный параметр $1." "unknown option $1." ;;
 esac

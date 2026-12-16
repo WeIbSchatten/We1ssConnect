@@ -66,7 +66,8 @@ func RunElevated(args []string) error {
 		}
 		end()
 	}()
-	serve(ln, Xray{}, Handler(Xray{}, nil, token, end), done)
+	vpn := newTunnel(Xray{})
+	serve(ln, vpn, Handler(vpn, nil, token, end), done)
 	return nil
 }
 

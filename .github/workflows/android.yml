@@ -358,6 +358,86 @@ jobs:
           name: we1ssconnect-${{ matrix.name }}
           path: dist/
 
+  macos:
+    if: ${{ !inputs.openwrt_only }}
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+      - name: Set up Rust
+        # Pinned: a new clippy must not fail a release.
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal --component clippy
+          rustup default 1.100.1
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            rust/target
+          key: rust-macos-${{ hashFiles('rust/Cargo.lock') }}
+      - run: npm ci
+      - name: Stamp the version
+        run: |
+          version="${RELEASE_VERSION#v}"
+          [[ -n "$version" ]] || version="$(jq -r .expo.version app.json)"
+          jq --arg v "$version" '.expo.version = $v' app.json > app.json.tmp && mv app.json.tmp app.json
+          perl -0pi -e "s/^version = \".*?\"/version = \"$version\"/m" rust/Cargo.toml
+          grep -q "^version = \"$version\"" rust/Cargo.toml
+          echo "APP_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Export the screens
+        run: npm run desktop:web
+      - name: Test the app
+        run: |
+          mkdir -p rust/core-bin
+          (cd core && go vet ./helper && go test ./helper && go build -o ../rust/core-bin/we1ssconnect-core ./cmd/we1ssconnect-core)
+          export WE1SSCONNECT_CORE="$PWD/rust/core-bin/we1ssconnect-core"
+          cd rust
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace
+          cargo test -p we1ssconnect -- --ignored --test-threads 1
+      - name: Build the disk image
+        run: scripts/build-macos.sh "$APP_VERSION"
+      - name: Connect in VPN mode
+        run: |
+          (cd core && go build -mod=mod -o "$RUNNER_TEMP/xray" github.com/xtls/xray-core/main && git checkout go.mod go.sum)
+          python3 scripts/test-macos-vpn.py "$PWD/rust/target/macos/image/We1ssConnect.app/Contents/MacOS/we1ssconnect-core" "$RUNNER_TEMP/xray"
+      - name: Install, open and remove
+        run: |
+          (cd dist && shasum -a 256 *.dmg > SHA256SUMS && cat SHA256SUMS)
+          export WE1SSCONNECT_FILES="file://$PWD/dist"
+          sh < install.sh
+          app=/Applications/We1ssConnect.app
+          xattr -lr "$app" | grep com.apple.quarantine && exit 1
+          sleep 10
+          pgrep -fl "$app/Contents/MacOS/we1ssconnect"
+          # Over the running app; then once more from the terminal, where it tells what it drew.
+          sh < install.sh && sleep 5 && pkill -f "$app/Contents/MacOS/we1ssconnect$"; sleep 3
+          WE1SSCONNECT_TRACE=1 WE1SSCONNECT_DATA="$RUNNER_TEMP/data" "$app/Contents/MacOS/we1ssconnect" > app.log 2>&1 &
+          for _ in $(seq 60); do grep -qE "icons=([4-9]|[1-9][0-9])" app.log && break; sleep 1; done
+          mkdir -p screen && screencapture -x screen/macos.png || true
+          cat app.log
+          grep -qE "icons=([4-9]|[1-9][0-9])" app.log
+          sh -s -- --uninstall < install.sh
+          test ! -e "$app"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screen-macos
+          path: screen/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v7
+        with:
+          name: we1ssconnect-macos-universal
+          path: dist/*.dmg
+
   # Installs the program with install.sh on the distributions people use, and opens it.
   linux-install:
     if: ${{ !inputs.openwrt_only }}
@@ -399,8 +479,8 @@ jobs:
 
   release:
     # A skipped job would skip the release too without !cancelled().
-    if: "!cancelled() && needs.check.result == 'success' && (inputs.openwrt_only || (needs.android.result == 'success' && needs.desktop.result == 'success')) && needs.openwrt.result == 'success' && (inputs.version || startsWith(github.ref, 'refs/tags/v'))"
-    needs: [check, android, desktop, openwrt]
+    if: "!cancelled() && needs.check.result == 'success' && (inputs.openwrt_only || (needs.android.result == 'success' && needs.desktop.result == 'success' && needs.macos.result == 'success')) && needs.openwrt.result == 'success' && (inputs.version || startsWith(github.ref, 'refs/tags/v'))"
+    needs: [check, android, desktop, macos, openwrt]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

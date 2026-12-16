@@ -64,6 +64,7 @@ fn each_system_gets_its_own_leak_protection() {
         (Os::Windows, true, json!(["dns"]), Value::Null),
         (Os::Linux { resolved: true }, false, Value::Null, json!(true)),
         (Os::Linux { resolved: false }, false, Value::Null, Value::Null),
+        (Os::Macos, false, Value::Null, Value::Null),
     ] {
         let settings = tun(os, ipv6);
         assert_eq!(
@@ -71,6 +72,15 @@ fn each_system_gets_its_own_leak_protection() {
             (&wfp, &dns),
             "{os:?} {ipv6}"
         );
+    }
+}
+
+#[test]
+fn on_macos_ipv6_never_goes_around_the_tunnel() {
+    for ipv6 in [false, true] {
+        let settings = tun(Os::Macos, ipv6);
+        assert_eq!(settings["autoSystemRoutingTable"], json!(["0.0.0.0/0", "::/0"]));
+        assert_eq!(settings["name"], "utun88");
     }
 }
 
@@ -132,6 +142,13 @@ fn the_configs_xray_checks_are_the_ones_we_make() {
             "linux",
             Inbounds::Tun {
                 os: Os::Linux { resolved: true },
+                ipv6: true,
+            },
+        ),
+        (
+            "macos",
+            Inbounds::Tun {
+                os: Os::Macos,
                 ipv6: true,
             },
         ),

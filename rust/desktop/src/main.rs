@@ -111,6 +111,11 @@ fn main() {
         }
     };
     running.run(|handle, event| {
+        // A click on the Dock icon brings back the window that the close button hid.
+        #[cfg(target_os = "macos")]
+        if let RunEvent::Reopen { .. } = event {
+            window::show(handle);
+        }
         // The last chance to give the system proxy and the routes back.
         if let (RunEvent::Exit, Some(app)) = (event, handle.try_state::<Arc<App>>()) {
             tauri::async_runtime::block_on(app.platform.session.stop());
