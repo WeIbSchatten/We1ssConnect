@@ -6,23 +6,30 @@ description: "Checks:"
 ## Layout
 
 ```
-src/                 UI: React Native + Expo Router
+src/                 UI: React Native + Expo Router, on the phone and in the desktop window
   app/               screens (tabs, add, apps, QR)
-  lib/               Xray config, subscriptions, storage, updates, live data
-modules/xray-vpn/    local Expo module in Kotlin
-  XrayVpnService     VpnService: TUN, per-app rules, notification
-  XrayVpnModule      bridge to JS: start, ping, apps, rules, updates
+  lib/               what the screens need on top of the commands in Rust
+modules/xray-vpn/    the way to Rust (bridge.ts, bridge.web.ts) and the Kotlin part
+  XrayVpnService     VpnService: TUN, per-app rules, notification, kill switch
+  AppHost            what Rust asks Android for
   VpnTileService     quick settings tile
-core/                Go package xraybridge: Xray inside the app
+core/                Go package xraybridge: Xray inside the phone app
   cmd/we1ssconnect-core   Xray in a process of its own for the computer
-rust/                the Windows and Linux app
-  app-core/          state, subscriptions, login, rules and the Xray config
-  engine/            the Xray process, the session, kill switch, delays
+rust/                the app's logic
+  app-core/          commands, state, subscriptions, login, rules and the Xray config
+  mobile/            the same commands for Android, through JNI
+  engine/            the computer's Xray process, the session, kill switch, delays
   desktop/           Tauri window, tray, system proxy, installer
-scripts/             core build and emulator check
-docs/                this site (docsify)
+scripts/             core builds and the emulator check
+docs/                this site
 ```
 
+- **Logic.** Every decision is made in Rust (`rust/app-core/src/app.rs`), the same on the phone and
+  the computer; the screens send commands and draw. They never get device tokens, and nothing of a
+  company profile's servers.
+- **What stays in Kotlin.** Android starts the VPN service itself: from the tile, after a reboot, as
+  "Always-on VPN". The app's window is not there then, so the service can bring the last connection
+  back without Rust.
 - **Tunnel.** `XrayVpnService` opens the TUN and hands its descriptor to Xray's own `tun`
   inbound through `env.xray.tun.fd`, so there is no separate tun2socks. The app itself is left
   out of the tunnel.
@@ -38,23 +45,20 @@ docs/                this site (docsify)
 
 ## Desktop app
 
-The screens are the phone's (`npm run desktop:web`) in a Tauri window. The computer's logic is in
-Rust, Android's in `src/lib`; the `src/lib/*.web.ts` files give the screens the same functions on top
-of the commands in `rust/desktop/src/app.rs`.
+The screens are the phone's (`npm run desktop:web`) in a Tauri window, on the same commands.
 
-- **The window** can call only the listed commands. It never gets device tokens, and nothing of a
-  company profile's servers.
 - **Xray** runs in a separate process, `we1ssconnect-core`; the app talks to it over HTTP on
   127.0.0.1 with a one-time token. VPN mode starts a second one as administrator, which accepts
   only a config with a TUN.
 - **Fixtures.** `rust/fixtures/config.json` was recorded from 1.11.5: the Rust logic has to build the
-  same config. When you change the config in `src/lib/config.ts`, change it there too.
+  same config.
 
 ## Building
 
 ```bash
 npm ci
 scripts/build-libxray.sh             # needs Go, the Android SDK and NDK
+scripts/build-rust-android.sh        # needs Rust with the Android targets and cargo-ndk
 npx expo prebuild --platform android
 cd android && ./gradlew assembleRelease
 ```

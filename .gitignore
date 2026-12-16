@@ -11,3 +11,4 @@ expo-env.d.ts
 .DS_Store
 # Leftovers of the app before 1.13, which lived in desktop/.
 /desktop/
+modules/xray-vpn/android/src/main/jniLibs/

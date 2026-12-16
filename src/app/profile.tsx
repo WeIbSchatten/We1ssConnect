@@ -7,7 +7,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { alert } from '@/components/dialog';
 import { Button, Card, Muted, Row, SectionTitle } from '@/components/ui';
 import { column } from '@/lib/layout';
-import { protocolLabel, serverAddress } from '@/lib/config';
+import { protocolLabel, serverAddress } from '@/lib/outbound';
 import { formatBytes, formatDate, t } from '@/lib/i18n';
 import { openLink } from '@/lib/links';
 import { removeProfile, useStore } from '@/lib/store';

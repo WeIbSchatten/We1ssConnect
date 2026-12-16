@@ -14,4 +14,4 @@ Xray-core's source code is available at the link above under MPL-2.0. If Xray-co
 ever modified for this app, the modified files will be published under the same license.
 
 JavaScript dependencies (React Native, Expo and others) are listed in `package.json` with
-their own licenses. Rust dependencies of the desktop app are listed in `rust/Cargo.lock`.
+their own licenses. Rust dependencies are listed in `rust/Cargo.lock`.

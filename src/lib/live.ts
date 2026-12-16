@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import XrayVpn from 'xray-vpn';
 
-import { serverIdFromTag } from './config';
+import { serverIdFromTag } from './outbound';
 import { allServers, getState } from './store';
 import { getVpnStatus, serverPings, subscribeVpnStatus } from './vpn';
 
@@ -56,7 +56,7 @@ let lastTraffic: { up: number; down: number; at: number } | null = null;
 let ipFor: string | undefined;
 
 async function pollTraffic() {
-  const raw = JSON.parse(await XrayVpn.traffic()) as { up: number; down: number };
+  const raw = await XrayVpn.traffic();
   const now = Date.now();
   if (lastTraffic) {
     const seconds = Math.max(0.5, (now - lastTraffic.at) / 1000);
@@ -71,14 +71,14 @@ async function pollTraffic() {
 }
 
 async function pollServers() {
-  const statuses = JSON.parse(await XrayVpn.observation()) as { tag: string; alive: boolean; delay: number }[];
+  const statuses = await XrayVpn.observation();
   const pings: Record<string, number> = {};
   for (const s of statuses) {
     const id = serverIdFromTag(s.tag);
     if (id) pings[id] = s.alive ? s.delay : -1;
   }
   const target = await XrayVpn.balancerTarget().catch(() => '');
-  // The desktop names a company server only by a number: no id to show, but a move is noticed.
+  // Rust names a company server only by a number: no id to show, but a move is noticed.
   const activeId = serverIdFromTag(target);
   // In "to the server" mode the list shows direct delays (below); the observatory still picks the server.
   set(getState().settings.pingMode === 'full' ? { pings, activeId } : { activeId });
@@ -116,7 +116,7 @@ export async function lookupIp(): Promise<void> {
   ];
   for (const [url, parse] of sources) {
     try {
-      const info = parse(JSON.parse(await XrayVpn.httpGet(url, 8000)));
+      const info = parse(await XrayVpn.exitIp(url));
       if (info.ip && info.ip !== 'undefined') {
         set({ ip: info, ipError: false });
         return;

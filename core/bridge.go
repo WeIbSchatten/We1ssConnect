@@ -43,11 +43,11 @@ func Start(configJSON string) error {
 	}
 	config, err := core.LoadConfig("json", strings.NewReader(configJSON))
 	if err != nil {
-		return err
+		return ErrConfig
 	}
 	server, err := core.New(config)
 	if err != nil {
-		return err
+		return ErrConfig
 	}
 	if err := server.Start(); err != nil {
 		_ = server.Close()

@@ -52,12 +52,3 @@ export function parseEntries(lines: string[]): Parsed {
   }
   return out;
 }
-
-export function usesGeo(rules: CustomRules): boolean {
-  return [...rules.proxy, ...rules.direct, ...rules.block].some((e) => /^\s*geo(site|ip):/i.test(e));
-}
-
-export function describeEntries(entries: string[]): string {
-  const shown = entries.slice(0, 3).join(', ');
-  return entries.length > 3 ? `${shown} +${entries.length - 3}` : shown;
-}

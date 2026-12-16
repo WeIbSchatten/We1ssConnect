@@ -2,18 +2,16 @@ import { Onest_400Regular, Onest_500Medium, Onest_600SemiBold, Onest_700Bold, us
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import XrayVpn from 'xray-vpn';
 
-import { alert, DialogHost } from '@/components/dialog';
+import { DialogHost } from '@/components/dialog';
 import '@/lib/desktopStyle';
 import { lang, t } from '@/lib/i18n';
 import { useIsLight, usePalette } from '@/lib/theme';
-import { connect, disconnect, isActive } from '@/lib/vpn';
 
 // Notifications and the quick settings tile are drawn natively and read this.
-XrayVpn.setItem('native.language', lang);
+XrayVpn.setLanguage(lang);
 
 // WebKitGTK loses the answer for a font when the next one joins the page, and icons that wait for
 // it stay empty. Registered before the first render, the icon font counts as loaded at once.
@@ -22,14 +20,6 @@ if (Platform.OS === 'web') void Ionicons.loadFont().catch(() => undefined);
 export default function RootLayout() {
   const p = usePalette();
   const light = useIsLight();
-  useEffect(
-    () =>
-      XrayVpn.onTrayToggle?.(() => {
-        if (isActive()) disconnect();
-        else connect().catch((e) => alert(t('error'), (e as Error).message));
-      }),
-    [],
-  );
   // Bundled, so this resolves within a frame or two; until then the screen keeps its background.
   // A desktop webview draws with a fallback meanwhile: WebKitGTK may never report a loaded font.
   const [fonts, fontError] = useFonts({ Onest_400Regular, Onest_500Medium, Onest_600SemiBold, Onest_700Bold });

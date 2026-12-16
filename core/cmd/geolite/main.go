@@ -1,7 +1,7 @@
 // Command geolite cuts geosite.dat and geoip.dat down to the categories the apps' presets and
-// common rules use (src/lib/geo-lite.json): ~6 MB instead of ~100 MB to download on a phone.
+// common rules use (rust/app-core/src/geo-lite.json): ~6 MB instead of ~100 MB to download on a phone.
 //
-//	geolite -list src/lib/geo-lite.json -geosite in/geosite.dat -geoip in/geoip.dat -out dir
+//	geolite -list rust/app-core/src/geo-lite.json -geosite in/geosite.dat -geoip in/geoip.dat -out dir
 package main
 
 import (
@@ -17,7 +17,7 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// Lite is the shape of src/lib/geo-lite.json.
+// Lite is the shape of rust/app-core/src/geo-lite.json.
 type Lite struct {
 	Geosite []string `json:"geosite"`
 	Geoip   []string `json:"geoip"`

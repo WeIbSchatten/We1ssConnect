@@ -39,6 +39,8 @@ class XrayVpnService : VpnService() {
   ) {
     fun withKillSwitch(on: Boolean) = Request(config, target, appMode, apps, on)
 
+    fun withTarget(tag: String) = Request(config, tag, appMode, apps, killSwitch)
+
     fun toJson(title: String): String = JSONObject()
       .put("config", config)
       .put("target", target)
@@ -141,6 +143,23 @@ class XrayVpnService : VpnService() {
       context.startService(Intent(context, XrayVpnService::class.java).setAction(ACTION_STOP))
     }
 
+    /**
+     * Pins a server of the running Xray, "" lets the balancer pick again. Also remembered for a
+     * restart of the core and for the tile. False when no Xray runs to pin it on.
+     */
+    fun setTarget(context: Context, target: String): Boolean {
+      if (!XrayCore.isRunning()) return false
+      XrayCore.setBalancerTarget(BALANCER, target)
+      running?.retarget(target)
+      lastRequest(context)?.let { (request, title) ->
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+          .edit().putString(LAST_REQUEST, request.withTarget(target).toJson(title)).apply()
+      }
+      return true
+    }
+
+    @Volatile private var running: XrayVpnService? = null
+
     /** Also remembered for the next start from the tile or Always-on. */
     fun setKillSwitch(context: Context, on: Boolean) {
       val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -159,6 +178,22 @@ class XrayVpnService : VpnService() {
   private val worker: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor()
   private var retry: ScheduledFuture<*>? = null
   private var probe: ScheduledFuture<*>? = null
+
+  override fun onCreate() {
+    super.onCreate()
+    running = this
+    AppLog.catchCrashes(applicationContext)
+  }
+
+  @Synchronized
+  private fun retarget(target: String) {
+    current = current?.withTarget(target)
+  }
+
+  private fun publish(next: State, error: String? = null) {
+    AppLog.write(this, "VPN " + next.name.lowercase() + (error?.let { ": $it" } ?: ""))
+    Companion.publish(next, error)
+  }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     when (intent?.action) {
@@ -410,6 +445,7 @@ class XrayVpnService : VpnService() {
   override fun onDestroy() {
     if (state == State.CONNECTED || state == State.CONNECTING || state == State.BLOCKED) shutdown()
     worker.shutdownNow()
+    if (running === this) running = null
     super.onDestroy()
   }
 

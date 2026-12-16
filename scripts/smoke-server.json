@@ -1,0 +1,12 @@
+{
+  "log": { "access": "smoke/access.log", "loglevel": "warning" },
+  "inbounds": [
+    {
+      "listen": "0.0.0.0",
+      "port": 10443,
+      "protocol": "vless",
+      "settings": { "clients": [{ "id": "ce8d33df-3a64-4f10-8f9b-91c3a8e0c005" }], "decryption": "none" }
+    }
+  ],
+  "outbounds": [{ "protocol": "freedom" }]
+}

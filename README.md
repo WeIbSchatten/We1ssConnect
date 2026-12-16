@@ -53,6 +53,7 @@ router's VPN interfaces, LuCI pages. Install over SSH with the command above.
 ```bash
 npm ci
 scripts/build-libxray.sh             # Go, Android SDK + NDK
+scripts/build-rust-android.sh        # Rust with the Android targets, cargo-ndk
 npx expo prebuild --platform android
 cd android && ./gradlew assembleRelease
 

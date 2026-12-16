@@ -1,5 +1,5 @@
-// Calls to the Rust side of the desktop app (rust/desktop/src/app.rs).
-import { invoke } from '@tauri-apps/api/core';
+// Commands to the logic in Rust (rust/app-core/src/app.rs), with its errors as the screens need them.
+import { invoke } from 'xray-vpn';
 
 import { t } from './i18n';
 import { PortalError } from './portal';
@@ -22,6 +22,8 @@ export function toError(err: unknown): Error {
       return new Error(message);
     case 'vpn-declined':
       return new Error(t('updateDeclined'));
+    case 'vpn_denied':
+      return new Error(t('vpnDenied'));
     case 'no_servers_yet':
       return new Error(t('noServers'));
     case 'ping_stop_first':

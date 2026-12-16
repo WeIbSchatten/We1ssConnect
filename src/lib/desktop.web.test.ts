@@ -1,12 +1,12 @@
 import { invoke } from '@tauri-apps/api/core';
 
-import { loginToPortal, verifyLogin } from './account.web';
+import { loginToPortal, verifyLogin } from './account';
 import { portalErrorText, refreshErrorText, vpnErrorText } from './errors';
-import { toError } from './native.web';
-import { getState, hasServers, saved, selectServer, updateSettings } from './store.web';
-import { refreshAll } from './subscription.web';
+import { toError } from './native';
+import { getState, hasServers, saved, selectServer, updateSettings } from './store';
+import { refreshAll } from './subscription';
 import { DEFAULT_SETTINGS } from './types';
-import { applySelection, connect } from './vpn.web';
+import { applySelection, connect } from './vpn';
 
 const initial = { profiles: [], selectedId: null, settings: DEFAULT_SETTINGS };
 
@@ -19,10 +19,17 @@ let answers: Record<string, () => unknown>;
 beforeEach(() => {
   answers = { snapshot: () => ({ state: initial, status: { state: 'disconnected', error: null }, geoUpdatedAt: 0 }) };
   native.mockReset();
-  native.mockImplementation(async (command: string) => answers[command]?.());
+  // Every command goes through one Tauri command, "call".
+  native.mockImplementation(async (_: string, { command }: Call) => answers[command]?.());
 });
 
-const calls = () => native.mock.calls.map(([command]) => command);
+interface Call {
+  command: string;
+  args: Record<string, unknown>;
+}
+
+const sent = (): Call[] => native.mock.calls.map(([, call]) => call);
+const calls = () => sent().map(({ command }) => command);
 
 test('a connection waits until Rust has the settings it depends on', async () => {
   let finish!: () => void;
@@ -50,7 +57,10 @@ test('a refused change goes back to what Rust has', async () => {
 test('the chosen server is saved before it is applied to the tunnel', async () => {
   selectServer('auto');
   await applySelection();
-  expect(native.mock.calls.slice(0, 2)).toEqual([['select_server', { id: 'auto' }], ['apply_selection', undefined]]);
+  expect(sent().slice(0, 2)).toEqual([
+    { command: 'select_server', args: { id: 'auto' } },
+    { command: 'apply_selection', args: {} },
+  ]);
 });
 
 test('a company profile without a listed server can still connect', () => {
@@ -92,15 +102,15 @@ test('a login with a second factor is held, then ends with the saved profile', a
   const profile = { id: 'p1', name: 'Work', updatedAt: 0, servers: [] };
   answers.login = () => ({ held });
   await expect(loginToPortal('vpn.example', 'a.smirnova', 'pw')).resolves.toEqual({ held });
-  expect(native.mock.calls.at(-1)).toEqual([
-    'login',
-    { address: 'vpn.example', login: 'a.smirnova', password: 'pw', language: 'ru' },
-  ]);
+  expect(sent().at(-1)).toEqual({
+    command: 'login',
+    args: { address: 'vpn.example', login: 'a.smirnova', password: 'pw', language: 'ru' },
+  });
 
   answers.verify_login = () => 'p1';
   answers.snapshot = () => ({ state: { ...initial, profiles: [profile] } });
   await expect(verifyLogin(held, '123456')).resolves.toEqual(profile);
-  expect(native.mock.calls).toContainEqual(['verify_login', { held, code: '123456' }]);
+  expect(sent()).toContainEqual({ command: 'verify_login', args: { held, code: '123456' } });
 });
 
 test('refusals of the second step have their own texts', async () => {

@@ -9,7 +9,7 @@ import { ConnectOrb, type OrbState } from '@/components/ConnectOrb';
 import { alert } from '@/components/dialog';
 import { UpdateCard } from '@/components/UpdateCard';
 import { Button, Card, Muted, PingBadge, Stats } from '@/components/ui';
-import { protocolLabel, serverAddress } from '@/lib/config';
+import { protocolLabel, serverAddress } from '@/lib/outbound';
 import { countryName, formatBytes, formatDate, formatDuration, formatSpeed, t } from '@/lib/i18n';
 import { flag, maskIp, useLive } from '@/lib/live';
 import { column, useHomeColumns } from '@/lib/layout';
@@ -57,7 +57,7 @@ export default function Home() {
   const pending = status.state === 'connecting' || busy;
   const now = useNow(on);
 
-  useEffect(() => XrayVpn.onWarning?.((key) => alert(t('warning'), t(key as 'dnsMayLeak'))), []);
+  useEffect(() => XrayVpn.onWarning((key) => alert(t('warning'), t(key as 'dnsMayLeak'))), []);
 
   useEffect(() => {
     // New servers from a refresh get their delays tested right after.
