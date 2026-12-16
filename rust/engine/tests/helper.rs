@@ -60,12 +60,11 @@ async fn the_real_helper_runs_xray_for_the_app() {
         helper.http_get(&url, 1000).await.is_err(),
         "a stopped Xray must not let requests out"
     );
-    assert!(
-        helper
-            .start(&json!({"outbounds": [{"protocol": "nonsense"}]}), "")
-            .await
-            .is_err()
-    );
+    // Xray quotes the bad value in its own message.
+    let key = "SECRET-that-is-no-uuid-and-longer-than-thirty-letters";
+    let settings = json!({"address": "h", "port": 1, "id": key, "encryption": "none"});
+    let bad = json!({"outbounds": [{"protocol": "vless", "settings": settings}]});
+    assert_eq!(helper.start(&bad, "").await.unwrap_err().message, "config-rejected");
 }
 
 #[tokio::test]
@@ -77,6 +76,11 @@ async fn share_links_survive_the_round_trip() {
     let helper = local.get().await.unwrap();
     let links = "trojan://pw@h.example:443?security=tls&sni=h.example&type=tcp#Finland\n\
                  vless://11111111-2222-4333-8444-000000000001@[2001:db8::1]:8443?encryption=none&security=tls&type=tcp#Six";
+    let refused = helper.convert("vless://SECRET@").await.unwrap_err();
+    assert!(
+        refused.code == "no_servers" && !refused.message.contains("SECRET"),
+        "{refused:?}"
+    );
     let json = helper.convert(links).await.unwrap();
     let names: Vec<_> = json["outbounds"]
         .as_array()

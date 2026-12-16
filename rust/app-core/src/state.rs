@@ -5,6 +5,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 use tokio::sync::watch;
 
@@ -125,28 +126,51 @@ impl State {
         let mut state = Self::default();
         if let Some(Value::Array(profiles)) = saved.remove("profiles") {
             for value in profiles {
-                match serde_json::from_value(value) {
-                    Ok(profile) => state.profiles.push(profile),
-                    Err(_) => damaged = true,
-                }
+                let (profile, bad) = read_profile(value);
+                damaged |= bad;
+                state.profiles.extend(profile);
             }
         }
         state.selected_id = saved.remove("selectedId").and_then(|v| v.as_str().map(Into::into));
         if let Some(Value::Object(settings)) = saved.remove("settings") {
-            // One unreadable setting falls back to its default instead of resetting them all.
-            let mut good = Map::new();
-            for (key, value) in settings {
-                let mut next = good.clone();
-                next.insert(key, value);
-                match serde_json::from_value::<Settings>(next.clone().into()) {
-                    Ok(_) => good = next,
-                    Err(_) => damaged = true,
-                }
-            }
-            state.settings = serde_json::from_value(good.into()).unwrap_or_default();
+            let (settings, bad) = salvage(Map::new(), settings);
+            damaged |= bad;
+            state.settings = settings.unwrap_or_default();
         }
         (state, damaged)
     }
+}
+
+/// Reads a record key by key on top of the ones it cannot do without, leaving out the keys that
+/// cannot be read; the flag tells that there were some.
+fn salvage<T: DeserializeOwned>(needed: Map<String, Value>, rest: Map<String, Value>) -> (Option<T>, bool) {
+    let (mut good, mut damaged) = (needed, false);
+    for (key, value) in rest {
+        let mut next = good.clone();
+        next.insert(key, value);
+        match serde_json::from_value::<T>(next.clone().into()) {
+            Ok(_) => good = next,
+            Err(_) => damaged = true,
+        }
+    }
+    (serde_json::from_value(good.into()).ok(), damaged)
+}
+
+fn read_profile(value: Value) -> (Option<Profile>, bool) {
+    if let Ok(profile) = serde_json::from_value(value.clone()) {
+        return (Some(profile), false);
+    }
+    let Value::Object(mut fields) = value else {
+        return (None, true);
+    };
+    if let Some(Value::Array(servers)) = fields.get_mut("servers") {
+        servers.retain(|s| serde_json::from_value::<Server>(s.clone()).is_ok());
+    }
+    let needed = ["id", "name"]
+        .into_iter()
+        .filter_map(|k| fields.remove_entry(k))
+        .collect();
+    (salvage(needed, fields).0, true)
 }
 
 fn profile_view(profile: &Profile) -> Value {

@@ -11,6 +11,9 @@ use sha2::Sha256;
 
 use crate::session::Engine;
 
+/// The code of an error the Xray process reported, as opposed to not answering at all.
+const ANSWERED: &str = "core";
+
 #[derive(Clone)]
 pub struct Helper {
     base: String,
@@ -56,7 +59,7 @@ impl Helper {
             .await
             .map_err(|_| AppError::other(format!("the Xray process answered {status}")))?;
         match answer["error"].as_str() {
-            Some(error) => Err(AppError::other(error)),
+            Some(error) => Err(AppError::new(ANSWERED, error)),
             None => Ok(answer["value"].take()),
         }
     }
@@ -171,6 +174,11 @@ impl Engine for Helper {
 
 impl ShareLinks for Helper {
     async fn convert(&self, body: &str) -> Result<Value> {
-        json_text(self.post("/convert", json!({"text": body})).await?)
+        match self.post("/convert", json!({"text": body})).await {
+            Ok(found) => json_text(found),
+            // Xray's message can quote the link, and so the key in it.
+            Err(err) if err.code == ANSWERED => Err(AppError::new("no_servers", "no servers found")),
+            Err(err) => Err(err),
+        }
     }
 }

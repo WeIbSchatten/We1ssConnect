@@ -18,7 +18,10 @@ export function toError(err: unknown): Error {
     case 'network':
     case 'io':
     case 'other':
+    case 'core':
       return new Error(message);
+    case 'vpn-declined':
+      return new Error(t('updateDeclined'));
     case 'no_servers_yet':
       return new Error(t('noServers'));
     case 'ping_stop_first':

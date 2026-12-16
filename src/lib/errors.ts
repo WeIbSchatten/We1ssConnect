@@ -43,6 +43,8 @@ export function vpnErrorText(error: string): string {
       return t('vpnModeNoPkexec');
     case 'vpn-stale':
       return t('vpnStale');
+    case 'config-rejected':
+      return t('configRejected');
     case 'core-stopped':
       return t('coreStopped');
     default:

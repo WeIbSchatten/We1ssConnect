@@ -99,12 +99,14 @@ impl App {
     /// Connects in the background; the outcome arrives as a status. False means the tunnel goes
     /// up without the rules that need geo files.
     pub async fn connect(self: &Arc<Self>, window: &AppHandle) -> Result<bool> {
-        let state = self.store.get();
-        let settings = &state.settings;
-        if state.servers().is_empty() {
+        let turn = self.session.reserve();
+        if self.store.get().servers().is_empty() {
             return Err(AppError::new("no_servers_yet", "no servers"));
         }
-        let geo = self.ensure_geo(settings).await;
+        let geo = self.ensure_geo(&self.store.get().settings).await;
+        // The rule files can take a while; what the user changed meanwhile counts.
+        let state = self.store.get();
+        let settings = &state.settings;
         let inbounds = match settings.desktop_mode {
             DesktopMode::Proxy => Inbounds::Proxy,
             DesktopMode::Vpn => Inbounds::Tun {
@@ -123,7 +125,7 @@ impl App {
         }
         let request = connection(&state, geo, &self.geo_dir, inbounds)?;
         let session = self.session.clone();
-        tauri::async_runtime::spawn(async move { session.start(request).await });
+        tauri::async_runtime::spawn(async move { session.start_as(turn, request).await });
         Ok(geo)
     }
 }
@@ -282,17 +284,21 @@ pub async fn disconnect(app: Shared<'_>) -> Result<()> {
     Ok(())
 }
 
-/// Applies the chosen server to the running tunnel without reconnecting.
+/// Applies the chosen server to the running tunnel without reconnecting, unless the kill switch
+/// holds a tunnel that has no servers.
 #[tauri::command]
-pub async fn apply_selection(app: Shared<'_>) -> Result<()> {
-    if app.session.status().state != ConnectionState::Connected {
+pub async fn apply_selection(window: AppHandle, app: Shared<'_>) -> Result<()> {
+    if !app.is_active() {
         return Ok(());
     }
     let target = match app.store.get().selection() {
         Selection::Pinned(server) => server_tag(&server.id),
         Selection::Auto => String::new(),
     };
-    app.session.set_target(&target).await
+    if !app.session.set_target(&target).await? {
+        app.connect(&window).await?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -414,9 +420,9 @@ pub async fn install_update(window: AppHandle, app: Shared<'_>) -> Result<()> {
     let target = std::env::temp_dir().join(name);
     let progress = |done, total| drop(window.emit("download", json!({"done": done, "total": total})));
     net::download(&app.http, &update.url, &target, progress).await?;
-    // The connection goes down first: the installer replaces the Xray helper too.
+    // The connection stays until the installer really runs: the user may refuse its prompt.
+    system::install(&target).await?;
     app.session.stop().await;
-    system::install(&target)?;
     window.exit(0);
     Ok(())
 }

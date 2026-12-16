@@ -121,6 +121,26 @@ fn one_unreadable_part_does_not_reset_the_rest() {
 }
 
 #[test]
+fn one_unreadable_field_or_server_does_not_cost_the_login() {
+    let f = files();
+    let good = json!({"id": "s1", "name": "Finland", "outbound": {"protocol": "vless"}});
+    let profile = json!({
+        "id": "p", "name": "Work", "url": "https://panel.example/portal/api/sub", "updatedAt": 5, "telegram": null,
+        "servers": [good, {"name": "no id"}], "account": {"base": "https://panel.example", "login": "a", "token": "t1"},
+    });
+    let state = json!({"profiles": [profile], "selectedId": "s1", "settings": {}});
+    std::fs::write(&f.path, json!({"state.v1": state.to_string()}).to_string()).unwrap();
+    let state = Store::open(&f.path).unwrap().get();
+    let kept = &state.profiles[0];
+    assert_eq!(
+        (kept.account.as_ref().unwrap().token.as_str(), kept.updated_at),
+        ("t1", 5)
+    );
+    assert_eq!(kept.servers.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), ["s1"]);
+    assert!(f.path.with_added_extension("broken").exists());
+}
+
+#[test]
 fn a_failed_save_keeps_the_old_state_and_file() {
     let f = files();
     let store = Store::open(&f.path).unwrap();

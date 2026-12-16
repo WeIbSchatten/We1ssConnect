@@ -119,13 +119,19 @@ func TestLocalStartKeepsTheProxyInbounds(t *testing.T) {
 func TestElevatedStartDropsLogFilesAndOtherInbounds(t *testing.T) {
 	f := &fakeEngine{}
 	base := serveFake(t, f, nil)
+	// encoding/json ignores the case of keys, so other spellings must not slip through.
 	config := `{"log":{"loglevel":"warning","access":"/etc/cron.d/x","error":"/root/.bashrc"},
-	  "inbounds":[{"tag":"tun-in","protocol":"tun"},{"tag":"s","protocol":"socks","port":1080}]}`
+	  "Log":{"access":"/etc/cron.d/y"}, "api":{"listen":"0.0.0.0:1"}, "metrics":{"listen":"0.0.0.0:2"},
+	  "Inbounds":[{"protocol":"socks","port":1081}],
+	  "env":{"xray.location.asset":"/geo","other":"x"},
+	  "outbounds":[{"tag":"s-a","streamSettings":{"tlsSettings":{"serverName":"h","MasterKeyLog":"/etc/x"}}}],
+	  "inbounds":[{"tag":"tun-in","protocol":"tun","Protocol":"socks","listen":"0.0.0.0"},{"tag":"s","protocol":"socks","port":1080}]}`
 	body, _ := json.Marshal(map[string]string{"config": config})
 	if code, out := call(t, base, "POST", "/start", string(body)); code != http.StatusOK {
 		t.Fatalf("start = %d %s", code, out)
 	}
-	if want := `{"inbounds":[{"protocol":"tun","tag":"tun-in"}],"log":{"loglevel":"warning"}}`; f.config != want {
+	if want := `{"env":{"xray.location.asset":"/geo"},"inbounds":[{"protocol":"tun","tag":"tun-in"}],"log":{"loglevel":"warning"},` +
+		`"outbounds":[{"streamSettings":{"tlsSettings":{"serverName":"h"}},"tag":"s-a"}]}`; f.config != want {
 		t.Errorf("the root engine got %s, want %s", f.config, want)
 	}
 	for _, path := range []string{"/convert", "/http", "/ping", "/share"} {

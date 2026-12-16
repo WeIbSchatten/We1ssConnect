@@ -8,9 +8,11 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 )
 
@@ -153,26 +155,57 @@ func proof(token, nonce string) string {
 	return hex.EncodeToString(m.Sum(nil))
 }
 
-// tunOnly keeps what VPN mode needs from a config the helper runs as root: only the TUN
-// inbound, and no log files, which would let a token holder write any path.
+// allowed are the parts of the app's config the elevated helper runs. Everything else is dropped,
+// other spellings included: encoding/json ignores the case of keys.
+var allowed = []string{"dns", "observatory", "outbounds", "policy", "routing", "stats"}
+
+// tunOnly rebuilds a config for a process with administrator rights: only the TUN inbound, and
+// nothing that opens a file for writing or a port, which a token holder could abuse.
 func tunOnly(config string) (string, error) {
 	var c map[string]any
 	if err := json.Unmarshal([]byte(config), &c); err != nil {
-		return "", err
+		return "", errors.New("unreadable config")
 	}
-	if l, ok := c["log"].(map[string]any); ok {
-		delete(l, "access")
-		delete(l, "error")
-	}
-	tun := []any{}
-	if in, ok := c["inbounds"].([]any); ok {
-		for _, i := range in {
-			if m, ok := i.(map[string]any); ok && m["protocol"] == "tun" {
-				tun = append(tun, m)
+	pick := func(from any, keys ...string) map[string]any {
+		out := map[string]any{}
+		m, _ := from.(map[string]any)
+		for _, k := range keys {
+			if v, ok := m[k]; ok {
+				out[k] = v
 			}
 		}
+		return out
 	}
-	c["inbounds"] = tun
-	out, err := json.Marshal(c)
-	return string(out), err
+	out := pick(c, allowed...)
+	out["log"] = pick(c["log"], "loglevel")
+	out["env"] = pick(c["env"], "xray.location.asset")
+	tun := []any{}
+	in, _ := c["inbounds"].([]any)
+	for _, i := range in {
+		if m := pick(i, "tag", "protocol", "port", "settings"); m["protocol"] == "tun" {
+			tun = append(tun, m)
+		}
+	}
+	out["inbounds"] = tun
+	dropKeyLogs(out)
+	raw, err := json.Marshal(out)
+	return string(raw), err
+}
+
+// dropKeyLogs removes masterKeyLog, a file path TLS and Reality settings can carry at any depth.
+func dropKeyLogs(v any) {
+	switch v := v.(type) {
+	case map[string]any:
+		for k, inner := range v {
+			if strings.EqualFold(k, "masterKeyLog") {
+				delete(v, k)
+				continue
+			}
+			dropKeyLogs(inner)
+		}
+	case []any:
+		for _, inner := range v {
+			dropKeyLogs(inner)
+		}
+	}
 }

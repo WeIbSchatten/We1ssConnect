@@ -21,7 +21,6 @@ const GNOME_KEYS: [(&str, &str); 8] = [
 const KDE_KEYS: [&str; 4] = ["httpProxy", "httpsProxy", "socksProxy", "ProxyType"];
 const IGNORED: &str = "['localhost', '127.0.0.0/8', '::1', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16']";
 
-#[derive(Default)]
 pub struct SystemProxy;
 
 /// Values in the order of the keys above; empty when the desktop has no such settings.
@@ -62,7 +61,16 @@ fn kde_arguments(key: &str) -> [&str; 6] {
     ["--file", "kioslaverc", "--group", "Proxy Settings", "--key", key]
 }
 
+/// The saved values as arguments for the tools.
+fn values(list: &[String]) -> Vec<&str> {
+    list.iter().map(String::as_str).collect()
+}
+
 impl SystemProxy {
+    pub fn new() -> Self {
+        Self
+    }
+
     pub fn read(&self) -> Result<Saved> {
         let mut saved = Saved::default();
         if installed("gsettings") {
@@ -105,7 +113,6 @@ impl SystemProxy {
     }
 
     pub fn restore(&self, saved: &Saved) -> Result<()> {
-        let values = |list: &'_ [String]| list.iter().map(String::as_str).collect::<Vec<_>>();
         let (mut gnome, mut kde) = (values(&saved.gnome), values(&saved.kde));
         // Nothing to go back to means no proxy; only the last key, the mode, has to say so.
         if gnome.len() != GNOME_KEYS.len() {

@@ -24,6 +24,7 @@ struct Log {
     proxy: Vec<bool>,
     proxy_error: bool,
     launches: Vec<&'static str>,
+    helpers_ended: usize,
     launch_error: Option<&'static str>,
 }
 
@@ -89,6 +90,9 @@ impl System for Computer {
             answered.notified().await;
         }
         self.launch("elevated")
+    }
+    fn helper_ended(&self) {
+        self.engine.log().helpers_ended += 1;
     }
     async fn set_proxy(&self, on: bool) -> Result<()> {
         let mut log = self.engine.log();
@@ -297,6 +301,84 @@ async fn stop_during_the_admin_prompt_does_not_wait_and_stops_the_late_helper() 
     starting.await.unwrap();
     assert_status(&s, Disconnected, None);
     assert_eq!((engine.seen().configs.len(), engine.seen().stops), (0, 1));
+}
+
+#[tokio::test]
+async fn a_server_picked_during_the_admin_prompt_is_the_one_connected() {
+    let engine = Fake::default();
+    let (shown, answered) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+    let prompt = Some((shown.clone(), answered.clone()));
+    let s = Session::new(
+        Computer {
+            engine: engine.clone(),
+            prompt,
+        },
+        TICK,
+    );
+    let starting = tokio::spawn({
+        let s = s.clone();
+        async move { s.start(connect(Vpn, false)).await }
+    });
+    shown.notified().await;
+    assert!(s.set_target("s-b").await.unwrap());
+    answered.notify_one();
+    starting.await.unwrap();
+    assert_status(&s, Connected, None);
+    assert_eq!(engine.seen().target, "s-b");
+}
+
+#[tokio::test]
+async fn picking_a_server_asks_for_a_reconnect_only_when_nothing_gets_through_the_held_tunnel() {
+    let (s, f) = session();
+    f.log().start_errors.push_back("config-rejected");
+    s.start(connect(Vpn, true)).await;
+    assert!(!s.set_target("s-b").await.unwrap(), "the blackhole has no servers");
+    s.start(connect(Vpn, true)).await;
+    assert!(s.set_target("s-b").await.unwrap());
+    assert_eq!((f.seen().target.as_str(), f.seen().stops), ("s-b", 0));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_working_server_picked_while_blocked_unblocks_without_a_reconnect() {
+    let (s, f) = session();
+    s.start(connect(Vpn, true)).await;
+    f.log().unreachable = true;
+    checks(4).await;
+    assert_status(&s, Blocked, Some("server unreachable"));
+    f.log().unreachable = false;
+    assert!(s.set_target("s-b").await.unwrap());
+    checks(1).await;
+    assert_status(&s, Connected, None);
+    assert_eq!(f.seen().configs.len(), 1);
+}
+
+#[tokio::test]
+async fn a_disconnect_wins_over_a_connection_that_was_still_being_prepared() {
+    let (s, f) = session();
+    let (first, second) = (s.reserve(), s.reserve());
+    s.start_as(second, connect(Proxy, false)).await;
+    s.start_as(first, connect(Vpn, false)).await;
+    assert_eq!(
+        f.seen().launches,
+        ["local"],
+        "an older request never replaces a newer one"
+    );
+    let late = s.reserve();
+    s.stop().await;
+    s.start_as(late, connect(Proxy, false)).await;
+    assert_status(&s, Disconnected, None);
+}
+
+#[tokio::test]
+async fn the_system_hears_when_each_elevated_helper_ended() {
+    let (s, f) = session();
+    s.start(connect(Vpn, false)).await;
+    assert_eq!(f.seen().helpers_ended, 0);
+    s.stop().await;
+    assert_eq!(f.seen().helpers_ended, 1);
+    s.start(connect(Proxy, false)).await;
+    s.stop().await;
+    assert_eq!(f.seen().helpers_ended, 1);
 }
 
 #[tokio::test]

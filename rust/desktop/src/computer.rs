@@ -31,7 +31,7 @@ impl Computer {
             core,
             dir,
             store,
-            proxy: SystemProxy::default(),
+            proxy: SystemProxy::new(),
         }
     }
 
@@ -45,14 +45,9 @@ impl Computer {
     pub fn recover(&self) -> bool {
         let _ = proxy::turn_off(&self.store, &self.proxy);
         let died = self.store.item(HELPER_FLAG).as_deref() == Some("on");
-        self.vpn_ended();
+        self.helper_ended();
+        elevate::remove_old_tokens(&self.dir);
         died
-    }
-
-    pub fn vpn_ended(&self) {
-        if self.store.item(HELPER_FLAG).is_some() {
-            let _ = self.store.set_item(HELPER_FLAG, None);
-        }
     }
 }
 
@@ -67,6 +62,12 @@ impl System for Computer {
         let helper = elevate::launch(&self.core, &self.dir).await?;
         self.store.set_item(HELPER_FLAG, Some("on"))?;
         Ok(helper)
+    }
+
+    fn helper_ended(&self) {
+        if self.store.item(HELPER_FLAG).is_some() {
+            let _ = self.store.set_item(HELPER_FLAG, None);
+        }
     }
 
     async fn set_proxy(&self, on: bool) -> Result<()> {

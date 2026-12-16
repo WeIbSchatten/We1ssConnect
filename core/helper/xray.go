@@ -16,8 +16,7 @@ type Xray struct{}
 
 // Start replaces a running instance: reconnects and the kill switch's blackhole start over one.
 func (Xray) Start(config, target string) error {
-	_ = xraybridge.Stop()
-	if err := xraybridge.Start(config); err != nil {
+	if err := xraybridge.Replace(config); err != nil {
 		return err
 	}
 	if target != "" {
@@ -58,7 +57,7 @@ func (Xray) Ping(configs []string, url string, timeoutSeconds int) ([]int64, err
 	}
 	results, err := xray.PingBatch(items, timeoutSeconds, url)
 	if err != nil {
-		return nil, err
+		return nil, xraybridge.ErrConfig
 	}
 	out := make([]int64, len(results))
 	for i, r := range results {

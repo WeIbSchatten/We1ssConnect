@@ -14,12 +14,6 @@ pub struct SystemProxy {
     key: String,
 }
 
-impl Default for SystemProxy {
-    fn default() -> Self {
-        Self::at(SETTINGS)
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Saved {
@@ -33,6 +27,10 @@ fn ours() -> String {
 }
 
 impl SystemProxy {
+    pub fn new() -> Self {
+        Self::at(SETTINGS)
+    }
+
     /// Another key under HKEY_CURRENT_USER, so tests leave the real settings alone.
     pub fn at(key: &str) -> Self {
         Self { key: key.into() }

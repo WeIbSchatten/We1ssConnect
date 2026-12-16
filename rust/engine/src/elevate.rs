@@ -27,7 +27,7 @@ pub async fn launch(program: &Path, dir: &Path) -> Result<Helper> {
         token_file.0.to_string_lossy().into_owned(),
         std::process::id().to_string(),
     ];
-    let mut exited = platform::run_as_admin(program, &arguments)?;
+    let mut exited = run_as_admin(program, arguments.into()).await?;
     let answered = async {
         while !helper.proven().await {
             tokio::time::sleep(Duration::from_millis(300)).await;
@@ -40,6 +40,19 @@ pub async fn launch(program: &Path, dir: &Path) -> Result<Helper> {
     }
 }
 
+/// The prompt blocks its thread until the user answers, which can take a minute.
+async fn run_as_admin(program: &Path, arguments: Vec<String>) -> Result<oneshot::Receiver<i32>> {
+    let program = program.to_path_buf();
+    let started = tokio::task::spawn_blocking(move || platform::run_as_admin(&program, &arguments));
+    started.await.map_err(AppError::other)?
+}
+
+/// Starts a program that needs administrator rights, such as an installer. An error means it did
+/// not start, for one because the user said no.
+pub async fn open_as_admin(program: &Path) -> Result<()> {
+    run_as_admin(program, Vec::new()).await.map(drop)
+}
+
 /// What the elevation step's exit status means: pkexec answers 126 when the dialog is dismissed
 /// and 127 when the user is not authorized.
 pub fn exit_error(windows: bool, code: i32) -> AppError {
@@ -49,17 +62,25 @@ pub fn exit_error(windows: bool, code: i32) -> AppError {
     AppError::other(format!("elevated helper failed with code {code}"))
 }
 
+const TOKEN_SUFFIX: &str = ".token";
+
+/// Removes token files a crash during a prompt left behind.
+pub fn remove_old_tokens(dir: &Path) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        if entry.file_name().to_string_lossy().ends_with(TOKEN_SUFFIX) {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
 /// Carries the token to the elevated side without showing it in the process list; gone once the
 /// helper read it, and at the latest when the launch is over.
 struct TokenFile(std::path::PathBuf);
 
 impl TokenFile {
     fn create(dir: &Path, token: &str) -> Result<Self> {
-        let path = dir.join("helper.token");
-        match std::fs::remove_file(&path) {
-            Err(err) if err.kind() != std::io::ErrorKind::NotFound => return Err(err.into()),
-            _ => {}
-        }
+        // A name of its own: two prompts can be open at once.
+        let path = dir.join(format!("helper-{}{TOKEN_SUFFIX}", &new_token()[..16]));
         let mut options = std::fs::OpenOptions::new();
         options.write(true).create_new(true);
         #[cfg(unix)]
@@ -151,6 +172,8 @@ mod platform {
 
 #[cfg(not(windows))]
 mod platform {
+    use std::process::Stdio;
+
     use super::*;
 
     fn pkexec() -> Option<std::path::PathBuf> {
@@ -161,10 +184,15 @@ mod platform {
 
     pub fn run_as_admin(program: &Path, arguments: &[String]) -> Result<oneshot::Receiver<i32>> {
         let pkexec = pkexec().ok_or_else(|| AppError::new(NO_PKEXEC, NO_PKEXEC))?;
-        let mut child = tokio::process::Command::new(pkexec)
+        // Xray's log can name servers: it must not end up in the session's journal.
+        let mut command = tokio::process::Command::new(pkexec);
+        command
             .arg(program)
             .args(arguments)
-            .spawn()?;
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        let mut child = command.spawn()?;
         let (tell, exited) = oneshot::channel();
         tokio::spawn(async move { tell.send(child.wait().await.ok().and_then(|s| s.code()).unwrap_or(-1)) });
         Ok(exited)

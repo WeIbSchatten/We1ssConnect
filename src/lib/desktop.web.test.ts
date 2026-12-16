@@ -65,6 +65,8 @@ test('Rust errors read like the rest of the app', () => {
   expect(text('must_change_password')).toContain('https://vpn.example/portal');
   expect(text('app_update_required')).toBe('Серверу нужна более новая версия We1ssConnect. Обновите приложение.');
   expect(refreshErrorText(toError({ code: 'unauthorized', message: '' }))).toBe('Требуется вход');
+  expect(toError({ code: 'vpn-declined', message: '' }).message).toBe('Установщику нужны права администратора. Ничего не изменилось.');
+  expect(vpnErrorText('config-rejected')).toMatch(/^Xray не принимает настройки/);
   expect(vpnErrorText('core-stopped')).toBe('Ядро Xray остановилось. Подключитесь снова.');
 });
 

@@ -40,17 +40,16 @@ pub fn open_external(url: &str) -> Result<()> {
     Ok(())
 }
 
-/// Starts the downloaded installer.
+/// Starts the downloaded installer, which needs administrator rights.
 #[cfg(windows)]
-pub fn install(file: &Path) -> Result<()> {
-    Command::new(file).spawn()?;
-    Ok(())
+pub async fn install(file: &Path) -> Result<()> {
+    engine::elevate::open_as_admin(file).await
 }
 
 /// Swaps the running program for the downloaded one and starts it. The copy goes next to the
 /// program first, so the final rename stays on one filesystem.
 #[cfg(not(windows))]
-pub fn install(file: &Path) -> Result<()> {
+pub async fn install(file: &Path) -> Result<()> {
     let program = std::env::var_os("APPIMAGE").map_or_else(std::env::current_exe, |path| Ok(path.into()))?;
     replace(file, &program)?;
     Command::new(program).spawn()?;

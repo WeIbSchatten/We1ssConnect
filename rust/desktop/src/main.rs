@@ -15,7 +15,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use app_core::state::Store;
-use engine::session::{ConnectionState, Session};
+use engine::session::Session;
 use tauri::{Emitter, Manager, RunEvent};
 
 use crate::app::App;
@@ -60,13 +60,10 @@ fn forward_changes(handle: &tauri::AppHandle, app: &Arc<App>) {
             let _ = window.emit("state", shared.store.get().view());
         }
     });
-    let (mut statuses, window, shared) = (app.session.subscribe(), handle.clone(), app.clone());
+    let (mut statuses, window) = (app.session.subscribe(), handle.clone());
     tauri::async_runtime::spawn(async move {
         while statuses.changed().await.is_ok() {
             let status = statuses.borrow_and_update().clone();
-            if matches!(status.state, ConnectionState::Disconnected | ConnectionState::Error) {
-                shared.session.system().vpn_ended();
-            }
             let _ = window.emit("status", status);
         }
     });

@@ -3,10 +3,11 @@
 
 use std::future::Future;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use app_core::config::PING_URL;
-use app_core::error::{AppError, Result};
+use app_core::error::Result;
 use app_core::model::DesktopMode;
 use serde::Serialize;
 use serde_json::Value;
@@ -39,6 +40,8 @@ pub trait System: Send + Sync + 'static {
     fn local(&self) -> impl Future<Output = Result<Self::Engine>> + Send;
     /// An elevated one, for VPN mode; this shows the administrator prompt.
     fn elevated(&self) -> impl Future<Output = Result<Self::Engine>> + Send;
+    /// An elevated engine was told to stop.
+    fn helper_ended(&self);
     fn set_proxy(&self, on: bool) -> impl Future<Output = Result<()>> + Send;
 }
 
@@ -98,6 +101,8 @@ struct Running<E> {
     /// The pinned outbound, or "" while the balancer picks.
     target: String,
     last_error: Option<String>,
+    /// The kill switch holds a tunnel without servers.
+    holding: bool,
     /// Changes on every start and stop, so late helpers and old checks are dropped.
     generation: u64,
 }
@@ -106,6 +111,8 @@ struct Inner<S: System> {
     system: S,
     check_every: Duration,
     running: Mutex<Running<S::Engine>>,
+    /// The newest connect or disconnect the user asked for.
+    requests: AtomicU64,
     status: watch::Sender<Status>,
 }
 
@@ -127,6 +134,7 @@ impl<S: System> Session<S> {
             kill_switch: false,
             target: String::new(),
             last_error: None,
+            holding: false,
             generation: 0,
         };
         let status = watch::channel(Status::default()).0;
@@ -134,6 +142,7 @@ impl<S: System> Session<S> {
             system,
             check_every,
             running: Mutex::new(running),
+            requests: AtomicU64::new(0),
             status,
         }))
     }
@@ -165,13 +174,27 @@ impl<S: System> Session<S> {
         self.0.status.send_replace(Status { state, error });
     }
 
+    /// Takes a turn for a connection that still has to be prepared; a later turn or a stop
+    /// makes it void.
+    pub fn reserve(&self) -> u64 {
+        self.0.requests.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
     /// Connects, or applies a new config to the running connection. The outcome is the status.
     pub async fn start(&self, request: Connect) {
+        self.start_as(self.reserve(), request).await;
+    }
+
+    pub async fn start_as(&self, turn: u64, request: Connect) {
         let vpn = request.mode == DesktopMode::Vpn;
         let mut running = self.0.running.lock().await;
+        if self.0.requests.load(Ordering::SeqCst) != turn {
+            return;
+        }
         running.generation += 1;
         let generation = running.generation;
         running.last_error = None;
+        running.holding = false;
         self.set_status(ConnectionState::Connecting, None);
         let reuse = if vpn && running.mode == Some(DesktopMode::Vpn) {
             running.engine.clone()
@@ -200,6 +223,7 @@ impl<S: System> Session<S> {
                 if running.generation != generation {
                     if let (Ok(engine), true) = (&launched, vpn) {
                         let _ = engine.stop().await;
+                        self.0.system.helper_ended();
                     }
                     return;
                 }
@@ -215,7 +239,9 @@ impl<S: System> Session<S> {
             }
         };
         running.engine = Some(engine.clone());
-        if let Err(err) = engine.start(&request.config, &request.target).await {
+        // The user may have picked another server during the prompt.
+        let target = running.target.clone();
+        if let Err(err) = engine.start(&request.config, &target).await {
             if !running.kill_switch {
                 self.fail(&mut running, err.message).await;
                 return;
@@ -226,6 +252,7 @@ impl<S: System> Session<S> {
                     .await;
                 return;
             }
+            running.holding = true;
             running.last_error = Some(err.message.clone());
             self.set_status(ConnectionState::Blocked, Some(err.message));
             self.watch(generation);
@@ -240,6 +267,7 @@ impl<S: System> Session<S> {
     }
 
     pub async fn stop(&self) {
+        self.reserve();
         let mut running = self.0.running.lock().await;
         running.generation += 1;
         self.take_down(&mut running).await;
@@ -258,16 +286,18 @@ impl<S: System> Session<S> {
         self.fail(&mut running, error).await;
     }
 
-    /// Pins a server of the running tunnel without a reconnect; "" goes back to automatic.
-    pub async fn set_target(&self, target: &str) -> Result<()> {
+    /// Pins a server of the running tunnel without a reconnect; "" goes back to automatic. False
+    /// means the kill switch holds a tunnel without servers, so only a reconnect helps.
+    pub async fn set_target(&self, target: &str) -> Result<bool> {
         let mut running = self.0.running.lock().await;
-        let engine = running
-            .engine
-            .as_ref()
-            .ok_or_else(|| AppError::other("not connected"))?;
-        engine.set_target(target).await?;
+        if running.holding {
+            return Ok(false);
+        }
+        if let Some(engine) = &running.engine {
+            engine.set_target(target).await?;
+        }
         running.target = target.into();
-        Ok(())
+        Ok(true)
     }
 
     async fn fail(&self, running: &mut Guard<'_, S>, error: String) {
@@ -284,7 +314,11 @@ impl<S: System> Session<S> {
         }
         if let Some(engine) = running.engine.take() {
             let _ = engine.stop().await;
+            if running.mode == Some(DesktopMode::Vpn) {
+                self.0.system.helper_ended();
+            }
         }
+        running.holding = false;
     }
 
     /// Checks one connection until it is replaced or stopped: that the Xray process lives and,
