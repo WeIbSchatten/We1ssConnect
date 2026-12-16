@@ -49,7 +49,7 @@ export default function Add() {
     try {
       const profile = await loginToPortal(base, login, password);
       setPassword('');
-      alert(t('logIn'), t('loggedIn', { n: profile.servers.length }));
+      alert(t('logIn'), profile.restricted ? t('loggedInCompany') : t('loggedIn', { n: profile.servers.length }));
       router.back();
     } catch (e) {
       let shown = base;

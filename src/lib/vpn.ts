@@ -8,6 +8,8 @@ import { t } from './i18n';
 import { allServers, fastestServer, getState, isAuto, selectedServer, setPings } from './store';
 import type { Server } from './types';
 
+export { vpnErrorText } from './errors';
+
 let status: VpnStatus = XrayVpn.status();
 const statusListeners = new Set<() => void>();
 
@@ -67,20 +69,6 @@ export async function connect(): Promise<string | undefined> {
     state.settings.desktopMode,
   );
   return geo ? undefined : t('geoUnavailable');
-}
-
-/** The desktop reports VPN mode problems as codes; everything else is already a message. */
-export function vpnErrorText(error: string): string {
-  switch (error) {
-    case 'vpn-declined':
-      return t('vpnModeDeclined');
-    case 'vpn-no-pkexec':
-      return t('vpnModeNoPkexec');
-    case 'vpn-stale':
-      return t('vpnStale');
-    default:
-      return error;
-  }
 }
 
 export function disconnect(): void {

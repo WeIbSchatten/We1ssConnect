@@ -51,6 +51,12 @@ test('server address reads flat and nested settings', () => {
   expect(serverAddress({ protocol: 'vmess', settings: { vnext: [{ address: 'a.b', port: 8443 }] } })).toBe('a.b:8443');
 });
 
+test('an IPv6 address from a share link is dialled without its brackets and shown with one pair', () => {
+  const outbound = { protocol: 'vless', settings: { address: '[2001:db8::1]', port: 8443 } };
+  expect(serverEndpoint(outbound)?.host).toBe('2001:db8::1');
+  expect(serverAddress(outbound)).toBe('[2001:db8::1]:8443');
+});
+
 test('presets add ad blocking, RU direct and the RU resolver', () => {
   const settings = { ...DEFAULT_SETTINGS, ruDirect: true, blockAds: true };
   const config = JSON.parse(buildVpnConfig(servers, servers[0], settings));

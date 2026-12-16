@@ -1,0 +1,37 @@
+[package]
+name = "we1ssconnect"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "We1ssConnect for Windows and Linux"
+
+[features]
+# Serves the built screens from the program itself; cargo build needs it outside `tauri dev`.
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[dependencies]
+app-core.workspace = true
+dirs.workspace = true
+engine.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tauri.workspace = true
+tauri-plugin-single-instance.workspace = true
+tokio.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys.workspace = true
+winreg = "0.55"
+
+[build-dependencies]
+tauri-build.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

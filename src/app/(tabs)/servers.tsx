@@ -194,12 +194,17 @@ export default function Servers() {
               <View style={{ flex: 1 }} />
               {profile.account?.expired ? (
                 <Text style={{ color: p.warning, fontSize: 12 }}>{t('loginNeeded')}</Text>
-              ) : profile.url ? (
+              ) : profile.url || profile.account ? (
                 <Muted>{t('updated', { date: formatDate(profile.updatedAt) })}</Muted>
               ) : null}
               <Ionicons name="chevron-forward" size={16} color={p.text2} />
             </Pressable>
             <Card style={{ padding: 0 }}>
+              {profile.restricted ? (
+                <View style={styles.row}>
+                  <Muted>{t('companyHint')}</Muted>
+                </View>
+              ) : null}
               {servers.map((server, i) => {
                 const chosen = !auto && server.id === current;
                 const inUse = auto && on && server.id === activeId;

@@ -1,9 +1,13 @@
 import XrayVpn from 'xray-vpn';
 
+import { refreshErrorText } from './errors';
 import { t } from './i18n';
 import { PortalError, request } from './portal';
 import { getState, newId, upsertProfile } from './store';
 import type { PortalAccount, Profile, Server, UserInfo, XrayOutbound } from './types';
+
+export { refreshErrorText } from './errors';
+export { telegramLabel } from './telegram';
 
 /** Parses "upload=1; download=2; total=3; expire=4" (the subscription-userinfo header). */
 export function parseUserInfo(header: string | null): UserInfo | undefined {
@@ -56,16 +60,6 @@ export function telegramLinks(body: string): string[] {
   return [...new Set(links)];
 }
 
-/** "Web Proxy" or "MTProto" with the server it points to. */
-export function telegramLabel(link: string): { kind: string; server: string } {
-  const query = new URLSearchParams(link.slice(link.indexOf('?') + 1));
-  const server = query.get('server') ?? '';
-  const port = query.get('port');
-  if (/t\.me\/webproxy/i.test(link)) return { kind: 'Web Proxy', server };
-  if (/socks/i.test(link)) return { kind: 'SOCKS5', server: port ? `${server}:${port}` : server };
-  return { kind: 'MTProto', server: port ? `${server}:${port}` : server };
-}
-
 async function toServers(text: string, previous: Server[] = []): Promise<Server[]> {
   const json = JSON.parse(await XrayVpn.convertShareLinks(text)) as { outbounds?: XrayOutbound[] };
   const taken = new Set<string>();
@@ -111,12 +105,6 @@ export async function fetchSubscription(url: string, existing?: Profile, account
     telegram,
     ...(acc && { account: { base: acc.base, login: acc.login, token: acc.token } }),
   };
-}
-
-/** A refresh failure as the user should read it: a revoked token is "Login needed". */
-export function refreshErrorText(err: unknown): string {
-  if (err instanceof PortalError && err.code === 'unauthorized') return t('loginNeeded');
-  return (err as Error).message;
 }
 
 // A login during the request replaced the token; that newer profile wins over this answer.

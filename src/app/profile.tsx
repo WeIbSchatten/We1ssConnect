@@ -27,6 +27,7 @@ export default function ProfileScreen() {
   const used = info ? info.upload + info.download : 0;
   const telegram = profile.telegram ?? [];
   const account = profile.account;
+  const subscription = !!(profile.url || account);
 
   async function open(url: string) {
     try {
@@ -69,13 +70,13 @@ export default function ProfileScreen() {
 
   return (
     <ScrollView contentContainerStyle={[styles.page, column]}>
-      <Stack.Screen options={{ title: profile.url ? t('subscription') : t('keyGroup') }} />
+      <Stack.Screen options={{ title: subscription ? t('subscription') : t('keyGroup') }} />
 
       <Card>
         <Text style={[styles.name, { color: p.text }]}>{profile.name}</Text>
         <Muted>
-          {t('serversCount', { n: profile.servers.length })}
-          {profile.url ? ` · ${t('updated', { date: formatDate(profile.updatedAt) })}` : ''}
+          {profile.restricted ? t('companyHint') : t('serversCount', { n: profile.servers.length })}
+          {subscription ? ` · ${t('updated', { date: formatDate(profile.updatedAt) })}` : ''}
         </Muted>
         {info ? (
           <View style={{ marginTop: 10, gap: 2 }}>
@@ -119,7 +120,7 @@ export default function ProfileScreen() {
         </Card>
       ) : null}
 
-      {profile.url ? (
+      {subscription ? (
         <Card style={styles.group}>
           <Row
             first

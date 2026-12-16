@@ -209,10 +209,12 @@ export function serverEndpoint(outbound: XrayOutbound): Endpoint | undefined {
     pick((s.vnext as unknown[] | undefined)?.[0]) ?? pick((s.servers as unknown[] | undefined)?.[0]);
   const host = flat.address ?? (nested?.address as string | undefined);
   if (!host) return undefined;
+  // Xray's link converter leaves an IPv6 address in its brackets.
+  const bare = host.replace(/^\[(.*)\]$/, '$1');
   const port = Number(flat.port ?? nested?.port);
   const network = outbound.streamSettings?.network as string | undefined;
   return {
-    host,
+    host: bare,
     port: Number.isFinite(port) && port > 0 ? port : 443,
     udp: outbound.protocol === 'hysteria' || network === 'kcp' || network === 'mkcp',
   };

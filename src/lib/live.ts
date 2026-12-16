@@ -77,13 +77,15 @@ async function pollServers() {
     const id = serverIdFromTag(s.tag);
     if (id) pings[id] = s.alive ? s.delay : -1;
   }
-  const activeId = serverIdFromTag(await XrayVpn.balancerTarget().catch(() => ''));
+  const target = await XrayVpn.balancerTarget().catch(() => '');
+  // The desktop names a company server only by a number: no id to show, but a move is noticed.
+  const activeId = serverIdFromTag(target);
   // In "to the server" mode the list shows direct delays (below); the observatory still picks the server.
   set(getState().settings.pingMode === 'full' ? { pings, activeId } : { activeId });
   // The exit IP depends on the server, so look it up again when the balancer moves.
   // A pinned server never moves here; picking one calls lookupIp itself.
-  if (ipFor === undefined || (activeId && activeId !== ipFor)) {
-    ipFor = activeId ?? '';
+  if (ipFor === undefined || (target && target !== ipFor)) {
+    ipFor = target;
     void lookupIp();
   }
 }

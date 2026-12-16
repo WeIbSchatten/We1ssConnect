@@ -1,0 +1,41 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "The only window: its own commands and the events it listens to.",
+  "local": true,
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-add-from-text",
+    "allow-apply-selection",
+    "allow-balancer-target",
+    "allow-check-update",
+    "allow-connect",
+    "allow-disconnect",
+    "allow-exit-ip",
+    "allow-geo-updated-at",
+    "allow-install-update",
+    "allow-login",
+    "allow-observation",
+    "allow-open-url",
+    "allow-ping-all",
+    "allow-refresh-all",
+    "allow-refresh-profile",
+    "allow-refresh-stale",
+    "allow-remove-profile",
+    "allow-remove-server",
+    "allow-select-server",
+    "allow-server-pings",
+    "allow-set-kill-switch",
+    "allow-share-link",
+    "allow-snapshot",
+    "allow-traffic",
+    "allow-update-geo",
+    "allow-update-settings",
+    "allow-vpn-mode-available",
+    "allow-xray-version"
+  ]
+}

@@ -1,0 +1,77 @@
+import { invoke } from '@tauri-apps/api/core';
+
+import { portalErrorText, refreshErrorText, vpnErrorText } from './errors';
+import { toError } from './native.web';
+import { getState, hasServers, saved, selectServer, updateSettings } from './store.web';
+import { refreshAll } from './subscription.web';
+import { DEFAULT_SETTINGS } from './types';
+import { applySelection, connect } from './vpn.web';
+
+const initial = { profiles: [], selectedId: null, settings: DEFAULT_SETTINGS };
+
+jest.mock('@tauri-apps/api/event', () => ({ listen: jest.fn(async () => () => undefined) }));
+jest.mock('@tauri-apps/api/core', () => ({ invoke: jest.fn(() => new Promise(() => undefined)) }));
+
+const native = invoke as unknown as jest.Mock;
+let answers: Record<string, () => unknown>;
+
+beforeEach(() => {
+  answers = { snapshot: () => ({ state: initial, status: { state: 'disconnected', error: null }, geoUpdatedAt: 0 }) };
+  native.mockReset();
+  native.mockImplementation(async (command: string) => answers[command]?.());
+});
+
+const calls = () => native.mock.calls.map(([command]) => command);
+
+test('a connection waits until Rust has the settings it depends on', async () => {
+  let finish!: () => void;
+  answers.update_settings = () => new Promise<void>((resolve) => (finish = resolve));
+  answers.connect = () => true;
+  updateSettings({ desktopMode: 'vpn' });
+  expect(getState().settings.desktopMode).toBe('vpn');
+  const connecting = connect();
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(calls()).toEqual(['update_settings']);
+  finish();
+  await connecting;
+  expect(calls()).toEqual(['update_settings', 'connect']);
+});
+
+test('a refused change goes back to what Rust has', async () => {
+  answers.update_settings = () => Promise.reject({ code: 'other', message: 'no' });
+  updateSettings({ mux: true });
+  expect(getState().settings.mux).toBe(true);
+  await saved();
+  expect(getState().settings.mux).toBe(false);
+});
+
+test('the chosen server is saved before it is applied to the tunnel', async () => {
+  selectServer('auto');
+  await applySelection();
+  expect(native.mock.calls.slice(0, 2)).toEqual([['select_server', { id: 'auto' }], ['apply_selection', undefined]]);
+});
+
+test('a company profile without a listed server can still connect', () => {
+  const profile = { id: 'c', name: 'c', updatedAt: 0, servers: [], restricted: true };
+  expect(hasServers({ ...initial, profiles: [{ ...profile, connectable: true }] })).toBe(true);
+  expect(hasServers({ ...initial, profiles: [{ ...profile, connectable: false }] })).toBe(false);
+});
+
+test('Rust errors read like the rest of the app', () => {
+  const text = (code: string, extra = {}) => portalErrorText(toError({ code, message: 'raw', ...extra }), 'https://vpn.example');
+  expect(text('network')).toBe('raw');
+  expect(text('too_many_attempts', { retryAfter: 30 })).toBe('Слишком много попыток. Повторите через 30 с.');
+  expect(text('must_change_password')).toContain('https://vpn.example/portal');
+  expect(text('app_update_required')).toBe('Серверу нужна более новая версия We1ssConnect. Обновите приложение.');
+  expect(refreshErrorText(toError({ code: 'unauthorized', message: '' }))).toBe('Требуется вход');
+  expect(vpnErrorText('core-stopped')).toBe('Ядро Xray остановилось. Подключитесь снова.');
+});
+
+test('a partly failed refresh names the subscriptions that failed', async () => {
+  answers.refresh_all = () => [
+    { name: 'Work', error: { code: 'unauthorized', message: '' } },
+    { name: 'Home', error: { code: 'other', message: 'HTTP 502' } },
+  ];
+  await expect(refreshAll()).rejects.toThrow('Work: Требуется вход\nHome: HTTP 502');
+});

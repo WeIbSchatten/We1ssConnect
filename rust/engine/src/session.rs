@@ -150,6 +150,11 @@ impl<S: System> Session<S> {
         self.0.status.subscribe()
     }
 
+    /// Shows a problem found before any connection.
+    pub fn report(&self, error: &str) {
+        self.set_status(ConnectionState::Error, Some(error.into()));
+    }
+
     /// The engine of the current connection and its mode.
     pub async fn current(&self) -> Option<(S::Engine, DesktopMode)> {
         let running = self.0.running.lock().await;
