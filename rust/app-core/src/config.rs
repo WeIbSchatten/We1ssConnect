@@ -256,6 +256,8 @@ pub fn server_endpoint(outbound: &Outbound) -> Option<Endpoint> {
         .find(|v| v.is_object());
     let field = |key: &str| settings.get(key).or_else(|| nested.and_then(|n| n.get(key)));
     let host = field("address")?.as_str().filter(|h| !h.is_empty())?;
+    // Xray's link converter leaves an IPv6 address in its brackets.
+    let host = host.strip_prefix('[').and_then(|h| h.strip_suffix(']')).unwrap_or(host);
     let port = match field("port") {
         Some(Value::String(text)) => text.trim().parse().unwrap_or(0),
         Some(value) => value.as_u64().and_then(|p| u16::try_from(p).ok()).unwrap_or(0),
