@@ -30,7 +30,8 @@ def out(*command):
 
 def probe(port):
     """A connection of another program to an address nobody else asks for."""
-    subprocess.run(["nc", "-z", "-G", "3", "-w", "3", "8.8.4.4", str(port)], capture_output=True)
+    # It has to say something: Xray looks at the first bytes before it passes a connection on.
+    subprocess.run(["nc", "-G", "3", "-w", "3", "8.8.4.4", str(port)], input=b"hello\n", capture_output=True)
     time.sleep(1)
     return f"tcp:8.8.4.4:{port}" in log.read_text()
 
