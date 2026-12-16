@@ -2,6 +2,7 @@ package helper
 
 import (
 	"encoding/json"
+	"net"
 	"net/netip"
 	"strings"
 	"sync"
@@ -12,6 +13,7 @@ import (
 type tunnel struct {
 	Engine
 	takeDNS func(server string) (func(), error)
+	nudge   func(gateway string)
 	pause   time.Duration
 
 	mu      sync.Mutex
@@ -19,13 +21,15 @@ type tunnel struct {
 }
 
 func newTunnel(e Engine) *tunnel {
-	return &tunnel{Engine: e, takeDNS: takeSystemDNS, pause: 100 * time.Millisecond}
+	return &tunnel{Engine: e, takeDNS: takeSystemDNS, nudge: sendPacket, pause: 100 * time.Millisecond}
 }
 
 func (t *tunnel) Start(config, target string) error {
 	err := t.Engine.Start(config, target)
-	// macOS lets a closed tunnel go a moment later, and the next one has the same name.
+	// On macOS Xray's reader keeps a closed tunnel until one more packet arrives, and the next tunnel
+	// has the same name. The far end's address still leads into the old one.
 	for tries := 0; tries < 30 && err != nil && strings.HasSuffix(err.Error(), "resource busy"); tries++ {
+		t.nudge(tunGateway(config))
 		time.Sleep(t.pause)
 		err = t.Engine.Start(config, target)
 	}
@@ -56,6 +60,13 @@ func (t *tunnel) Stop() error {
 	}
 	t.mu.Unlock()
 	return t.Engine.Stop()
+}
+
+func sendPacket(address string) {
+	if conn, err := net.Dial("udp", net.JoinHostPort(address, "9")); err == nil {
+		_, _ = conn.Write([]byte{0})
+		_ = conn.Close()
+	}
 }
 
 // tunGateway is the far end of the tunnel: routed into it and answered by Xray's DNS.
