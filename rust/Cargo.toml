@@ -1,0 +1,17 @@
+[workspace]
+resolver = "3"
+members = ["app-core"]
+
+[workspace.package]
+version = "1.11.5"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+regex = "1"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
