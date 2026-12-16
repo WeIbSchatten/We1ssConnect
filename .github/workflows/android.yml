@@ -252,7 +252,7 @@ jobs:
         run: |
           sudo apt-get install -y xvfb gdb imagemagick
           chmod +x dist/*
-          export WE1SSCONNECT_DATA="$RUNNER_TEMP/data" RUST_BACKTRACE=1 DISPLAY=:99
+          export WE1SSCONNECT_DATA="$RUNNER_TEMP/data" RUST_BACKTRACE=1 WE1SSCONNECT_TRACE=1 DISPLAY=:99
           Xvfb :99 -screen 0 1280x1024x24 &
           dbus-run-session -- dist/we1ssconnect-desktop-* > "$RUNNER_TEMP/app.log" 2>&1 &
           # It unpacks the Xray helper on the way to its window.

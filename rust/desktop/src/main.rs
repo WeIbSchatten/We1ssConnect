@@ -110,6 +110,7 @@ fn main() {
             app::set_kill_switch,
             app::share_link,
             app::snapshot,
+            app::trace,
             app::traffic,
             app::update_geo,
             app::update_settings,

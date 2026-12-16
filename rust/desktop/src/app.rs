@@ -427,6 +427,12 @@ pub async fn install_update(window: AppHandle, app: Shared<'_>) -> Result<()> {
     Ok(())
 }
 
+/// A line of the page for the program's log; only a run with WE1SSCONNECT_TRACE sends any.
+#[tauri::command]
+pub fn trace(text: &str) {
+    eprintln!("window: {text}");
+}
+
 #[tauri::command]
 pub fn open_url(url: &str) -> Result<()> {
     system::open_external(url)

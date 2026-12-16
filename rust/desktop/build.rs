@@ -25,6 +25,7 @@ const COMMANDS: &[&str] = &[
     "set_kill_switch",
     "share_link",
     "snapshot",
+    "trace",
     "traffic",
     "update_geo",
     "update_settings",

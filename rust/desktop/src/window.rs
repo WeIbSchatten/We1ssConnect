@@ -16,13 +16,21 @@ const LABEL: &str = "main";
 
 pub fn open(handle: &AppHandle, app: &Arc<App>) -> Result<(), Box<dyn Error>> {
     // The screens read the state while they load, before any answer could come back.
-    let script = format!("window.__WE1SS__ = {};", app.snapshot());
+    let mut script = format!("window.__WE1SS__ = {};", app.snapshot());
+    if std::env::var_os("WE1SSCONNECT_TRACE").is_some() {
+        script += include_str!("trace.js");
+    }
     let window = WebviewWindowBuilder::new(handle, LABEL, WebviewUrl::default())
         .title("We1ssConnect")
         .inner_size(460.0, 860.0)
         .min_inner_size(380.0, 600.0)
         .background_color(Color(10, 10, 10, 255))
         .initialization_script(script)
+        .on_page_load(|_, page| {
+            if std::env::var_os("WE1SSCONNECT_TRACE").is_some() {
+                eprintln!("page {:?} {}", page.event(), page.url());
+            }
+        })
         // Links open in the browser through open_url; the window never leaves the app.
         .on_navigation(|url| {
             matches!(
