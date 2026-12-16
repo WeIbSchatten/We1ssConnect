@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -41,6 +42,8 @@ pub struct App {
     sources: Sources,
     /// The release the last check found: the only one that can be installed.
     update: Mutex<Option<Update>>,
+    /// The tray icon is there, so the window can hide.
+    pub in_tray: AtomicBool,
 }
 
 type Shared<'a> = State<'a, Arc<App>>;
@@ -54,6 +57,7 @@ impl App {
             geo_dir: dir.join("geo"),
             sources: Sources::default(),
             update: Mutex::new(None),
+            in_tray: AtomicBool::new(false),
         })
     }
 

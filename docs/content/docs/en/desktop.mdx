@@ -23,13 +23,15 @@ VPN tunnel.
 
 ## Linux
 
-GTK 3 and WebKitGTK 4.1 are needed. On Ubuntu 22.04+ and Debian 12+:
+GTK 3 and WebKitGTK 4.1 are needed, and AppIndicator for the tray icon. On Ubuntu 22.04+ and Debian 12+:
 
 ```bash
-sudo apt install libgtk-3-0 libwebkit2gtk-4.1-0
+sudo apt install libgtk-3-0 libwebkit2gtk-4.1-0 libayatana-appindicator3-1
 chmod +x we1ssconnect-desktop-*-linux-amd64
 ./we1ssconnect-desktop-*-linux-amd64
 ```
+
+Without AppIndicator the app works, but has no tray icon, and closing the window quits it.
 
 The system proxy is set on GNOME (via `gsettings`) and KDE (via `kwriteconfig`). Elsewhere, set
 the proxy in the program or browser by hand.
@@ -43,8 +45,9 @@ While connected, Xray listens on two ports on this computer only:
 | SOCKS5 (TCP and UDP) | `127.0.0.1:10808` |
 | HTTP | `127.0.0.1:10809` |
 
-In proxy mode (the default) the app sets them as the system proxy and removes it when you disconnect or close the window.
-If the app crashed, the proxy is removed on the next start.
+In proxy mode (the default) the app sets them as the system proxy, and puts back the
+proxy settings you had when you disconnect or quit. If the app crashed, they come back on the next
+start. Closing the window only hides the app in the tray: the connection stays.
 
 Browsers and most programs use the system proxy on their own. Games, Telegram and programs that
 ignore it can be pointed at SOCKS5 `127.0.0.1:10808` in their settings.

@@ -11,6 +11,7 @@ mod window;
 use std::error::Error;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use app_core::state::Store;
@@ -46,7 +47,7 @@ fn setup(handle: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
     let app = Arc::new(App::new(store, session, dir)?);
     forward_changes(handle, &app);
     window::open(handle, &app)?;
-    window::tray(handle, &app)?;
+    app.in_tray.store(window::tray(handle, &app), Ordering::Relaxed);
     handle.manage(app);
     Ok(())
 }

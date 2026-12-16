@@ -151,7 +151,7 @@ jobs:
           name: we1ssconnect-android
           path: dist/
 
-  # Windows and Linux: the same screens exported for the web, inside a Wails window (desktop/).
+  # Windows and Linux: the same screens in a Tauri window; logic in Rust (rust/), Xray in Go (core/).
   desktop:
     if: ${{ !inputs.openwrt_only }}
     strategy:
@@ -159,10 +159,8 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            platform: windows/amd64
             name: windows-amd64
           - os: ubuntu-24.04
-            platform: linux/amd64
             name: linux-amd64
     runs-on: ${{ matrix.os }}
     defaults:
@@ -178,8 +176,21 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          go-version-file: desktop/go.mod
-          cache-dependency-path: desktop/go.sum
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+
+      - name: Set up Rust
+        # Pinned: a new clippy must not fail a release.
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal --component clippy,rustfmt
+          rustup default 1.100.1
+
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            rust/target
+          key: rust-${{ matrix.name }}-${{ hashFiles('rust/Cargo.lock') }}
 
       - name: Install NSIS
         if: runner.os == 'Windows'
@@ -189,7 +200,7 @@ jobs:
 
       - name: Install WebKitGTK
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev
 
       - run: npm ci
 
@@ -198,42 +209,76 @@ jobs:
           version="${RELEASE_VERSION#v}"
           [[ -n "$version" ]] || version="$(jq -r .expo.version app.json)"
           jq --arg v "$version" '.expo.version = $v' app.json > app.json.tmp && mv app.json.tmp app.json
-          jq --arg v "$version" '.info.productVersion = $v' desktop/wails.json > wails.tmp && mv wails.tmp desktop/wails.json
+          sed -i -E "0,/^version = \".*\"/s//version = \"$version\"/" rust/Cargo.toml
+          grep -q "^version = \"$version\"" rust/Cargo.toml
           echo "APP_VERSION=$version" >> "$GITHUB_ENV"
 
       - name: Export the screens
         run: npm run desktop:web
 
-      - name: Test the desktop app
-        working-directory: desktop
-        shell: bash
-        run: go vet ./... && go test ./...
-
-      - name: Fetch Wintun for VPN mode
-        if: runner.os == 'Windows'
-        shell: bash
+      - name: Build the Xray helper
+        working-directory: core
         run: |
-          mkdir -p desktop/build/windows/installer
+          mkdir -p ../rust/core-bin
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            go build -trimpath -ldflags "-s -w -H windowsgui" -o ../rust/core-bin/we1ssconnect-core.exe ./cmd/we1ssconnect-core
+          else
+            CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o ../rust/core-bin/we1ssconnect-core ./cmd/we1ssconnect-core
+          fi
+          core="$(ls "$PWD"/../rust/core-bin/we1ssconnect-core*)"
+          [[ "$RUNNER_OS" == "Windows" ]] && core="$(cygpath -m "$core")"
+          echo "WE1SSCONNECT_CORE=$core" >> "$GITHUB_ENV"
+
+      - name: Test the desktop app
+        working-directory: rust
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+          (cd ../core && go vet ./... && go test ./...)
+
+      - name: Build for Linux
+        if: runner.os == 'Linux'
+        working-directory: rust
+        run: |
+          # One file: the helper travels inside the program.
+          WE1SSCONNECT_EMBED_CORE="$WE1SSCONNECT_CORE" cargo build --release -p we1ssconnect
+          mkdir -p ../dist
+          cp target/release/we1ssconnect "../dist/we1ssconnect-desktop-${APP_VERSION}-${{ matrix.name }}"
+          ls -l ../dist
+
+      - name: Start it on a virtual screen
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y xvfb
+          chmod +x dist/*
+          export WE1SSCONNECT_DATA="$RUNNER_TEMP/data"
+          timeout 25 xvfb-run -a dist/we1ssconnect-desktop-* > "$RUNNER_TEMP/app.log" 2>&1 && code=0 || code=$?
+          cat "$RUNNER_TEMP/app.log"
+          # 124: it was still running when the time was up.
+          [[ "$code" == 124 ]] && ls "$WE1SSCONNECT_DATA"/core/we1ssconnect-core-*
+
+      - name: Build for Windows
+        if: runner.os == 'Windows'
+        working-directory: rust
+        run: |
+          cargo build --release -p we1ssconnect
+          files="$RUNNER_TEMP/files"
+          mkdir -p "$files" ../dist
+          cp target/release/we1ssconnect.exe "$files/We1ssConnect.exe"
+          cp "$WE1SSCONNECT_CORE" "$files/we1ssconnect-core.exe"
           curl -fsSL -o "$RUNNER_TEMP/wintun.zip" https://www.wintun.net/builds/wintun-0.14.1.zip
           echo "07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51  $RUNNER_TEMP/wintun.zip" | sha256sum -c -
-          unzip -p "$RUNNER_TEMP/wintun.zip" wintun/bin/amd64/wintun.dll > desktop/build/windows/wintun.dll
-          test -s desktop/build/windows/wintun.dll
-          # Our installer script adds wintun.dll; Wails keeps an existing project.nsi.
-          cp desktop/installer/project.nsi desktop/build/windows/installer/project.nsi
-
-      - name: Build
-        working-directory: desktop
-        run: |
-          go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.0
-          mkdir -p ../dist
-          name="we1ssconnect-desktop-${APP_VERSION}-${{ matrix.name }}"
-          if [[ "$RUNNER_OS" == "Windows" ]]; then
-            wails build -platform ${{ matrix.platform }} -s -trimpath -nsis
-            cp build/bin/*-installer.exe "../dist/${name}-setup.exe"
-          else
-            wails build -platform ${{ matrix.platform }} -s -trimpath -tags webkit2_41
-            cp build/bin/we1ssconnect "../dist/${name}"
-          fi
+          unzip -p "$RUNNER_TEMP/wintun.zip" wintun/bin/amd64/wintun.dll > "$files/wintun.dll"
+          test -s "$files/wintun.dll"
+          # Microsoft's link always serves the newest one, so its signature is checked, not a checksum.
+          curl -fsSL -o "$files/MicrosoftEdgeWebview2Setup.exe" "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
+          setup="$(cygpath -w "$files/MicrosoftEdgeWebview2Setup.exe")" pwsh -NoProfile -Command '
+            $s = Get-AuthenticodeSignature $env:setup
+            if ($s.Status -ne "Valid" -or $s.SignerCertificate.Subject -notmatch "O=Microsoft Corporation") { throw "WebView2 setup: $($s.Status)" }'
+          out="../dist/we1ssconnect-desktop-${APP_VERSION}-${{ matrix.name }}-setup.exe"
+          MSYS_NO_PATHCONV=1 makensis -INPUTCHARSET UTF8 "-DVERSION=$APP_VERSION" "-DFILES=$(cygpath -w "$files")" \
+            "-DOUT=$(cygpath -w "$PWD/$out")" desktop/installer/We1ssConnect.nsi
           ls -l ../dist
 
       - uses: actions/upload-artifact@v7

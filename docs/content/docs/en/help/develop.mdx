@@ -14,6 +14,11 @@ modules/xray-vpn/    local Expo module in Kotlin
   XrayVpnModule      bridge to JS: start, ping, apps, rules, updates
   VpnTileService     quick settings tile
 core/                Go package xraybridge: Xray inside the app
+  cmd/we1ssconnect-core   Xray in a process of its own for the computer
+rust/                the Windows and Linux app
+  app-core/          state, subscriptions, login, rules and the Xray config
+  engine/            the Xray process, the session, kill switch, delays
+  desktop/           Tauri window, tray, system proxy, installer
 scripts/             core build and emulator check
 docs/                this site (docsify)
 ```
@@ -31,6 +36,20 @@ docs/                this site (docsify)
 - **Rules.** `geoip.dat` and `geosite.dat` are downloaded into `files/geo` and passed through
   `xray.location.asset`.
 
+## Desktop app
+
+The screens are the phone's (`npm run desktop:web`) in a Tauri window. The computer's logic is in
+Rust, Android's in `src/lib`; the `src/lib/*.web.ts` files give the screens the same functions on top
+of the commands in `rust/desktop/src/app.rs`.
+
+- **The window** can call only the listed commands. It never gets device tokens, and nothing of a
+  company profile's servers.
+- **Xray** runs in a separate process, `we1ssconnect-core`; the app talks to it over HTTP on
+  127.0.0.1 with a one-time token. VPN mode starts a second one as administrator, which accepts
+  only a config with a TUN.
+- **Fixtures.** `rust/fixtures/config.json` was recorded from 1.11.5: the Rust logic has to build the
+  same config. When you change the config in `src/lib/config.ts`, change it there too.
+
 ## Building
 
 ```bash
@@ -45,7 +64,11 @@ Checks:
 ```bash
 npx tsc --noEmit && npx expo lint && npx jest --ci
 (cd core && go vet ./... && go test ./...)
+(cd core && go build -o ../rust/core-bin/ ./cmd/we1ssconnect-core)
+(cd rust && cargo clippy --all-targets && WE1SSCONNECT_CORE=$PWD/core-bin/we1ssconnect-core cargo test)
 ```
+
+Building for Windows and Linux is in the [README](https://github.com/WeIbSchatten/We1ssConnect#сборка--building).
 
 ## CI and releases
 

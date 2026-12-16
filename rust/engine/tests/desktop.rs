@@ -1,4 +1,5 @@
-use app_core::config::Endpoint;
+use app_core::config::{Endpoint, build_vpn_config};
+use app_core::model::Server;
 use engine::desktop_config::{Inbounds, Os, blackhole_config, desktop_config};
 use engine::elevate::{DECLINED, exit_error};
 use engine::ping::{best_time, measure};
@@ -83,6 +84,69 @@ fn the_blackhole_keeps_the_tunnel_and_nothing_else() {
     assert_eq!((&hold["inbounds"], &hold["env"]), (&vpn["inbounds"], &vpn["env"]));
     assert_eq!(hold["outbounds"], json!([{"tag": "block", "protocol": "blackhole"}]));
     assert_eq!(hold.as_object().unwrap().len(), 3);
+}
+
+/// core/helper/config_test.go feeds these files to Xray's own parser.
+#[test]
+fn the_configs_xray_checks_are_the_ones_we_make() {
+    let id = "11111111-2222-4333-8444-000000000001";
+    let (tls, key) = (
+        json!({"serverName": "a.example"}),
+        "xTmmCwxH6dcCvSGbzLo3JL4KQrRUXPB0-cEJN_TXbSM",
+    );
+    let outbounds = [
+        json!({"protocol": "vless", "settings": {"address": "a.example", "port": 443, "id": id, "encryption": "none", "flow": "xtls-rprx-vision"},
+            "streamSettings": {"network": "raw", "security": "reality", "realitySettings": {"fingerprint": "ios", "serverName": "a.example", "password": key, "shortId": "ab"}}}),
+        json!({"protocol": "vless", "settings": {"address": "a.example", "port": 443, "id": id, "encryption": "none"},
+            "streamSettings": {"network": "xhttp", "security": "tls", "tlsSettings": tls, "xhttpSettings": {"path": "/x"}}}),
+        json!({"protocol": "trojan", "settings": {"address": "a.example", "port": 443, "password": "p"},
+            "streamSettings": {"network": "ws", "security": "tls", "tlsSettings": tls}}),
+        json!({"protocol": "shadowsocks", "settings": {"address": "a.example", "port": 8388, "method": "aes-256-gcm", "password": "p"}}),
+    ];
+    let servers: Vec<Server> = outbounds
+        .into_iter()
+        .enumerate()
+        .map(|(i, outbound)| Server {
+            id: i.to_string(),
+            name: i.to_string(),
+            outbound,
+            ping: None,
+        })
+        .collect();
+    let settings = json!({
+        "ruDirect": true, "blockAds": true, "fragment": true, "mux": true, "ipv6": true, "dnsOverHttps": true,
+        "balancer": "roundRobin",
+        "customRules": {"proxy": ["example.com"], "direct": ["10.20.0.0/16"], "block": ["keyword:tracker"]},
+    });
+    let shared = build_vpn_config(&servers, &servers[0], &serde_json::from_value(settings).unwrap(), false);
+    for (name, inbounds) in [
+        ("proxy", Inbounds::Proxy),
+        (
+            "windows",
+            Inbounds::Tun {
+                os: Os::Windows,
+                ipv6: true,
+            },
+        ),
+        (
+            "linux",
+            Inbounds::Tun {
+                os: Os::Linux { resolved: true },
+                ipv6: true,
+            },
+        ),
+    ] {
+        let made = desktop_config(shared.clone(), "/geo".as_ref(), inbounds);
+        let file = format!("{}/../fixtures/desktop-{name}.json", env!("CARGO_MANIFEST_DIR"));
+        if std::env::var_os("UPDATE_FIXTURES").is_some() {
+            std::fs::write(&file, serde_json::to_string_pretty(&made).unwrap() + "\n").unwrap();
+        }
+        let saved: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(
+            made, saved,
+            "{name}: run with UPDATE_FIXTURES=1 after a deliberate change"
+        );
+    }
 }
 
 #[test]

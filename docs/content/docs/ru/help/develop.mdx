@@ -14,6 +14,11 @@ modules/xray-vpn/    локальный модуль Expo на Kotlin
   XrayVpnModule      мост к JS: запуск, пинг, приложения, правила, обновления
   VpnTileService     плитка в быстрых настройках
 core/                пакет Go xraybridge: Xray внутри приложения
+  cmd/we1ssconnect-core   Xray отдельным процессом для компьютера
+rust/                приложение для Windows и Linux
+  app-core/          состояние, подписки, вход, правила и конфиг Xray
+  engine/            процесс с Xray, сеанс, kill switch, задержки
+  desktop/           окно Tauri, трей, системный прокси, установщик
 scripts/             сборка ядра и проверка на эмуляторе
 docs/                этот сайт (docsify)
 ```
@@ -31,6 +36,20 @@ docs/                этот сайт (docsify)
 - **Правила.** `geoip.dat` и `geosite.dat` скачиваются в `files/geo`, путь передаётся через
   `xray.location.asset`.
 
+## Настольная версия
+
+Экраны те же, что на телефоне (`npm run desktop:web`), в окне Tauri. Логика для компьютера
+написана на Rust, для Android — в `src/lib`; файлы `src/lib/*.web.ts` дают экранам те же функции
+поверх команд из `rust/desktop/src/app.rs`.
+
+- **Окно** вызывает только перечисленные команды. Оно не получает токены устройств, а серверы
+  профиля компании не получает вовсе.
+- **Xray** работает в отдельном процессе `we1ssconnect-core`: приложение говорит с ним по HTTP на
+  127.0.0.1 с одноразовым токеном. В режиме VPN второй такой процесс запускается с правами
+  администратора и принимает только конфиг с TUN.
+- **Эталоны.** `rust/fixtures/config.json` снят с версии 1.11.5: логика на Rust обязана строить тот
+  же конфиг. Меняя конфиг в `src/lib/config.ts`, меняйте его и там.
+
 ## Сборка
 
 ```bash
@@ -45,7 +64,11 @@ cd android && ./gradlew assembleRelease
 ```bash
 npx tsc --noEmit && npx expo lint && npx jest --ci
 (cd core && go vet ./... && go test ./...)
+(cd core && go build -o ../rust/core-bin/ ./cmd/we1ssconnect-core)
+(cd rust && cargo clippy --all-targets && WE1SSCONNECT_CORE=$PWD/core-bin/we1ssconnect-core cargo test)
 ```
+
+Сборка для Windows и Linux описана в [README](https://github.com/WeIbSchatten/We1ssConnect#сборка--building).
 
 ## CI и релизы
 

@@ -56,9 +56,10 @@ scripts/build-libxray.sh             # Go, Android SDK + NDK
 npx expo prebuild --platform android
 cd android && ./gradlew assembleRelease
 
-# Windows / Linux (Go, Wails CLI v2.17.0; on Linux libwebkit2gtk-4.1-dev)
+# Windows / Linux (Go, Rust 1.100; on Linux libwebkit2gtk-4.1-dev and libayatana-appindicator3-dev)
 npm run desktop:web
-cd desktop && wails build -s            # Linux: add -tags webkit2_41
+(cd core && go build -o ../rust/target/release/ ./cmd/we1ssconnect-core)
+(cd rust && cargo build --release)      # rust/target/release/we1ssconnect
 ```
 
 Подробности: [для разработчиков](https://weibschatten.github.io/We1ssConnect/ru/docs/help/develop/) ·
@@ -66,4 +67,4 @@ details: [for developers](https://weibschatten.github.io/We1ssConnect/docs/help/
 
 ## Лицензии · Third-party software
 
-[NOTICE.md](NOTICE.md): Xray-core (MPL-2.0), libXray (MIT), Wails (MIT).
+[NOTICE.md](NOTICE.md): Xray-core (MPL-2.0), libXray (MIT), Tauri (MIT / Apache-2.0).
