@@ -2,6 +2,7 @@ import { Onest_400Regular, Onest_500Medium, Onest_600SemiBold, Onest_700Bold, us
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { Platform } from 'react-native';
 import XrayVpn from 'xray-vpn';
 
 import { alert, DialogHost } from '@/components/dialog';
@@ -25,8 +26,9 @@ export default function RootLayout() {
     [],
   );
   // Bundled, so this resolves within a frame or two; until then the screen keeps its background.
-  const [fonts] = useFonts({ Onest_400Regular, Onest_500Medium, Onest_600SemiBold, Onest_700Bold });
-  if (!fonts) return null;
+  // A desktop webview draws with a fallback meanwhile: WebKitGTK may never report a loaded font.
+  const [fonts, fontError] = useFonts({ Onest_400Regular, Onest_500Medium, Onest_600SemiBold, Onest_700Bold });
+  if (!fonts && !fontError && Platform.OS !== 'web') return null;
   return (
     <>
       <StatusBar style={light ? 'dark' : 'light'} />

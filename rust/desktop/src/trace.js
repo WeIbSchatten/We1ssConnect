@@ -13,6 +13,7 @@
   }
   setTimeout(() => {
     const fonts = [...document.fonts].map((f) => `${f.family}:${f.status}`).join(',');
-    tell(`drawn: ${location.href} ${document.readyState} root=${document.getElementById('root')?.innerHTML.length} fonts=${fonts}`);
+    const root = document.getElementById('root');
+    tell(`drawn: ${location.href} ${document.readyState} root=${root?.innerHTML.length} text=${root?.innerText.length} fonts=${fonts}`);
   }, 5000);
 })();
