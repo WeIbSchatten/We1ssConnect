@@ -11,14 +11,14 @@ mod window;
 use std::error::Error;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use app_core::state::Store;
 use engine::session::Session;
 use tauri::{Emitter, Manager, RunEvent};
 
-use crate::app::App;
+use crate::app::{App, Desktop};
 use crate::computer::Computer;
 
 const CHECK_EVERY: Duration = Duration::from_secs(5);
@@ -44,10 +44,19 @@ fn setup(handle: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
     if helper_died && !cfg!(windows) {
         session.report("vpn-stale");
     }
-    let app = Arc::new(App::new(store, session, dir)?);
+    let geo_dir = dir.join("geo");
+    let desktop = Desktop {
+        session,
+        geo_dir: geo_dir.clone(),
+        handle: handle.clone(),
+        in_tray: AtomicBool::new(false),
+    };
+    let app = Arc::new(App::new(desktop, store, geo_dir, env!("CARGO_PKG_VERSION"))?);
     forward_changes(handle, &app);
     window::open(handle, &app)?;
-    app.in_tray.store(window::tray(handle, &app), Ordering::Relaxed);
+    app.platform
+        .in_tray
+        .store(window::tray(handle, &app), Ordering::Relaxed);
     handle.manage(app);
     Ok(())
 }
@@ -60,7 +69,7 @@ fn forward_changes(handle: &tauri::AppHandle, app: &Arc<App>) {
             let _ = window.emit("state", shared.store.get().view());
         }
     });
-    let (mut statuses, window) = (app.session.subscribe(), handle.clone());
+    let (mut statuses, window) = (app.platform.session.subscribe(), handle.clone());
     tauri::async_runtime::spawn(async move {
         while statuses.changed().await.is_ok() {
             let status = statuses.borrow_and_update().clone();
@@ -87,37 +96,10 @@ fn main() {
     let built = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|handle, _, _| window::show(handle)))
         .invoke_handler(tauri::generate_handler![
-            app::add_from_text,
-            app::apply_selection,
-            app::balancer_target,
-            app::check_update,
-            app::connect,
-            app::disconnect,
-            app::exit_ip,
-            app::geo_updated_at,
-            app::install_update,
-            app::login,
-            app::verify_login,
-            app::resend_login_code,
-            app::observation,
+            app::call,
             app::open_url,
-            app::ping_all,
-            app::refresh_all,
-            app::refresh_profile,
-            app::refresh_stale,
-            app::remove_profile,
-            app::remove_server,
-            app::select_server,
-            app::server_pings,
-            app::set_kill_switch,
-            app::share_link,
-            app::snapshot,
             app::trace,
-            app::traffic,
-            app::update_geo,
-            app::update_settings,
             app::vpn_mode_available,
-            app::xray_version,
         ])
         .setup(|app| setup(app.handle()))
         .build(tauri::generate_context!());
@@ -131,7 +113,7 @@ fn main() {
     running.run(|handle, event| {
         // The last chance to give the system proxy and the routes back.
         if let (RunEvent::Exit, Some(app)) = (event, handle.try_state::<Arc<App>>()) {
-            tauri::async_runtime::block_on(app.session.stop());
+            tauri::async_runtime::block_on(app.platform.session.stop());
         }
     });
 }

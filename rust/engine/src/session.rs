@@ -9,7 +9,7 @@ use std::time::Duration;
 use app_core::config::PING_URL;
 use app_core::error::Result;
 use app_core::model::DesktopMode;
-use serde::Serialize;
+pub use app_core::tunnel::{ConnectionState, Status};
 use serde_json::Value;
 use tokio::sync::{Mutex, MutexGuard, watch};
 
@@ -43,24 +43,6 @@ pub trait System: Send + Sync + 'static {
     /// An elevated engine was told to stop.
     fn helper_ended(&self);
     fn set_proxy(&self, on: bool) -> impl Future<Output = Result<()>> + Send;
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
-#[serde(rename_all = "lowercase")]
-pub enum ConnectionState {
-    #[default]
-    Disconnected,
-    Connecting,
-    Connected,
-    /// The kill switch holds the tunnel while the server cannot be reached.
-    Blocked,
-    Error,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
-pub struct Status {
-    pub state: ConnectionState,
-    pub error: Option<String>,
 }
 
 pub struct Connect {

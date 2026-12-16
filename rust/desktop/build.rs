@@ -1,39 +1,7 @@
 use std::path::PathBuf;
 
 /// The window may call these and nothing else.
-const COMMANDS: &[&str] = &[
-    "add_from_text",
-    "apply_selection",
-    "balancer_target",
-    "check_update",
-    "connect",
-    "disconnect",
-    "exit_ip",
-    "geo_updated_at",
-    "install_update",
-    "login",
-    "verify_login",
-    "resend_login_code",
-    "observation",
-    "open_url",
-    "ping_all",
-    "refresh_all",
-    "refresh_profile",
-    "refresh_stale",
-    "remove_profile",
-    "remove_server",
-    "select_server",
-    "server_pings",
-    "set_kill_switch",
-    "share_link",
-    "snapshot",
-    "trace",
-    "traffic",
-    "update_geo",
-    "update_settings",
-    "vpn_mode_available",
-    "xray_version",
-];
+const COMMANDS: &[&str] = &["call", "open_url", "trace", "vpn_mode_available"];
 
 fn main() {
     // The Linux release is one file, so it carries the Xray helper inside.

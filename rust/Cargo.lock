@@ -2099,6 +2099,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "mobile"
+version = "1.11.5"
+dependencies = [
+ "app-core",
+ "jni",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "moxcms"
 version = "0.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

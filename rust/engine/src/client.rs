@@ -2,6 +2,7 @@
 
 use std::time::Duration;
 
+use app_core::app::Tools;
 use app_core::error::{AppError, Result};
 use app_core::subscription::ShareLinks;
 use hmac::{Hmac, Mac};
@@ -106,27 +107,6 @@ impl Helper {
     pub async fn http_get(&self, url: &str, ms: u64) -> Result<String> {
         text(self.post("/http", json!({"url": url, "ms": ms})).await?)
     }
-
-    pub async fn version(&self) -> Result<String> {
-        text(self.get("/version").await?)
-    }
-
-    /// One outbound as a share link.
-    pub async fn share_link(&self, outbound: Value) -> Result<String> {
-        let config = json!({"outbounds": [outbound]}).to_string();
-        let links = text(self.post("/share", json!({"config": config})).await?)?;
-        let link = links.lines().map(str::trim).find(|l| !l.is_empty());
-        link.map(Into::into).ok_or_else(|| AppError::other("no link"))
-    }
-
-    /// Delays through each config's "proxy" outbound with nothing running; -1 marks no answer.
-    pub async fn ping(&self, configs: &[Value], url: &str, seconds: u64) -> Result<Vec<i64>> {
-        let configs: Vec<String> = configs.iter().map(Value::to_string).collect();
-        let body = json!({"configs": configs, "url": url, "seconds": seconds});
-        let limit = Duration::from_secs(seconds * 2 + 20);
-        let answer = self.call(Method::POST, "/ping", Some(body), Some(limit)).await?;
-        serde_json::from_value(answer).map_err(AppError::other)
-    }
 }
 
 fn text(value: Value) -> Result<String> {
@@ -180,5 +160,26 @@ impl ShareLinks for Helper {
             Err(err) if err.code == ANSWERED => Err(AppError::new("no_servers", "no servers found")),
             Err(err) => Err(err),
         }
+    }
+}
+
+impl Tools for Helper {
+    async fn version(&self) -> Result<String> {
+        text(self.get("/version").await?)
+    }
+
+    async fn share_link(&self, outbound: Value) -> Result<String> {
+        let config = json!({"outbounds": [outbound]}).to_string();
+        let links = text(self.post("/share", json!({"config": config})).await?)?;
+        let link = links.lines().map(str::trim).find(|l| !l.is_empty());
+        link.map(Into::into).ok_or_else(|| AppError::other("no link"))
+    }
+
+    async fn ping(&self, configs: &[Value], url: &str, seconds: u64) -> Result<Vec<i64>> {
+        let configs: Vec<String> = configs.iter().map(Value::to_string).collect();
+        let body = json!({"configs": configs, "url": url, "seconds": seconds});
+        let limit = Duration::from_secs(seconds * 2 + 20);
+        let answer = self.call(Method::POST, "/ping", Some(body), Some(limit)).await?;
+        serde_json::from_value(answer).map_err(AppError::other)
     }
 }

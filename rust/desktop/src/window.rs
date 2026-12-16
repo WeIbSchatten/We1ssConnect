@@ -44,7 +44,7 @@ pub fn open(handle: &AppHandle, app: &Arc<App>) -> Result<(), Box<dyn Error>> {
     let (hidden, app) = (window.clone(), app.clone());
     window.on_window_event(move |event| {
         if let WindowEvent::CloseRequested { api, .. } = event
-            && app.in_tray.load(Ordering::Relaxed)
+            && app.platform.in_tray.load(Ordering::Relaxed)
         {
             api.prevent_close();
             let _ = hidden.hide();
@@ -112,8 +112,8 @@ fn add_tray(handle: &AppHandle, app: &Arc<App>) -> Result<(), Box<dyn Error>> {
 fn toggle(handle: AppHandle, app: Arc<App>) {
     tauri::async_runtime::spawn(async move {
         if app.is_active() {
-            app.session.stop().await;
-        } else if app.connect(&handle).await.is_err() {
+            app.platform.session.stop().await;
+        } else if app.connect().await.is_err() {
             // Nothing to connect to: the window says what to do.
             show(&handle);
         }

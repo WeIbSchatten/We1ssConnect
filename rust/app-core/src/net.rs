@@ -14,10 +14,32 @@ const MAX_BODY: usize = 16 << 20;
 const PROGRESS_STEP: u64 = 512 << 10;
 
 pub fn client(version: &str) -> Result<Client> {
-    Ok(Client::builder()
+    let builder = Client::builder()
         .user_agent(format!("We1ssConnect/{version}"))
-        .connect_timeout(Duration::from_secs(15))
-        .build()?)
+        .connect_timeout(Duration::from_secs(15));
+    #[cfg(target_os = "android")]
+    let builder = android_roots()
+        .into_iter()
+        .fold(builder, reqwest::ClientBuilder::add_root_certificate);
+    Ok(builder.build()?)
+}
+
+/// The authorities Android trusts. rustls looks for them only where Linux keeps them, and without
+/// any it refuses every server. Newer systems update them in the first folder.
+#[cfg(target_os = "android")]
+fn android_roots() -> Vec<reqwest::Certificate> {
+    const FOLDERS: [&str; 2] = ["/apex/com.android.conscrypt/cacerts", "/system/etc/security/cacerts"];
+    let read = |folder: &str| -> Vec<reqwest::Certificate> {
+        let files = std::fs::read_dir(folder).into_iter().flatten().flatten();
+        files
+            .filter_map(|f| reqwest::Certificate::from_pem(&std::fs::read(f.path()).ok()?).ok())
+            .collect()
+    };
+    FOLDERS
+        .into_iter()
+        .map(read)
+        .find(|roots| !roots.is_empty())
+        .unwrap_or_default()
 }
 
 pub struct Response {
