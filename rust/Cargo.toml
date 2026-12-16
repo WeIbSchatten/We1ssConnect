@@ -3,7 +3,7 @@ resolver = "3"
 members = ["app-core", "desktop", "engine", "mobile"]
 
 [workspace.package]
-version = "1.11.5"
+version = "1.14.0"
 edition = "2024"
 license = "MIT"
 publish = false

@@ -4,7 +4,7 @@ The full history with details is in the documentation:
 [русский](https://weibschatten.github.io/We1ssConnect/ru/docs/help/history/) ·
 [English](https://weibschatten.github.io/We1ssConnect/docs/help/history/).
 
-## 1.13.0
+## 1.14.0
 
 - Computer: the app for Windows and Linux is rewritten in Rust. The screens are the same; servers, logins and settings are kept.
 - Company profiles. When the We1ssBoard panel (1.13.0 or later) allows employees to connect only through We1ssConnect, the app shows no servers, addresses or links and picks the server itself.

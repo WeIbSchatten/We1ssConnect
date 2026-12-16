@@ -1,7 +1,7 @@
 ; The Windows installer. The names below are those of every earlier version, so a new one
 ; replaces it in place: same folder, same entry in "Installed apps".
 ;
-; makensis -DVERSION=1.13.0 -DFILES=<folder> -DOUT=<setup.exe> We1ssConnect.nsi
+; makensis -DVERSION=1.14.0 -DFILES=<folder> -DOUT=<setup.exe> We1ssConnect.nsi
 ; FILES holds We1ssConnect.exe, we1ssconnect-core.exe, wintun.dll and MicrosoftEdgeWebview2Setup.exe.
 Unicode true
 SetCompressor /SOLID lzma
