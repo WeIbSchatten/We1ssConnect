@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
-description = "We1ssConnect's logic for Android, called from Kotlin"
+description = "We1ssConnect's logic for Android and iOS, called from Kotlin and Swift"
 
 [lib]
 name = "we1ssconnect"
@@ -12,11 +12,16 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 app-core.workspace = true
-jni = "0.21"
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
+
+[target.'cfg(not(target_os = "ios"))'.dependencies]
+jni = "0.21"
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+libc = "0.2"
 
 [dev-dependencies]
 tempfile.workspace = true

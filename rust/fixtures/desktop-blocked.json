@@ -1,0 +1,55 @@
+{
+  "inbounds": [
+    {
+      "tag": "tun-in",
+      "protocol": "tun",
+      "port": 0,
+      "settings": {
+        "name": "We1ssConnect",
+        "mtu": 1500,
+        "gateway": [
+          "172.19.0.1/30",
+          "fdfe:dcba:9876::1/126"
+        ],
+        "dns": [
+          "172.19.0.2"
+        ],
+        "autoSystemRoutingTable": [
+          "0.0.0.0/0",
+          "::/0"
+        ],
+        "autoSystemDnsToGateway": true
+      }
+    }
+  ],
+  "dns": {
+    "servers": [
+      "1.1.1.1"
+    ]
+  },
+  "outbounds": [
+    {
+      "tag": "block",
+      "protocol": "blackhole"
+    },
+    {
+      "tag": "dns-out",
+      "protocol": "dns"
+    }
+  ],
+  "routing": {
+    "rules": [
+      {
+        "type": "field",
+        "inboundTag": [
+          "tun-in"
+        ],
+        "port": "53",
+        "outboundTag": "dns-out"
+      }
+    ]
+  },
+  "env": {
+    "xray.location.asset": "/geo"
+  }
+}

@@ -10,7 +10,7 @@ const inter = Inter({ subsets: ['latin', 'cyrillic'], display: 'swap' });
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: { default: appName, template: `%s — ${appName}` },
-  description: 'We1ssConnect: VPN client for Android, Windows, Linux and OpenWrt routers.',
+  description: 'We1ssConnect: VPN client for Android, Windows, macOS, Linux and OpenWrt routers.',
   icons: { icon: withBasePath('/favicon.png'), apple: withBasePath('/icon.png') },
 };
 

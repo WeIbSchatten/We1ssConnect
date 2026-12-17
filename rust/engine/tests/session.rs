@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use app_core::error::{AppError, Result};
 use app_core::model::DesktopMode::{self, Proxy, Vpn};
+use engine::desktop_config::blackhole_config;
 use engine::desktop_config::{Inbounds, Os, desktop_config};
 use engine::session::ConnectionState::{self, Blocked, Connected, Disconnected, Error};
 use engine::session::{CORE_STOPPED, Connect, Engine, Probe, Session, System};
@@ -212,12 +213,7 @@ async fn a_failed_vpn_start_with_the_kill_switch_holds_the_tunnel_with_everythin
     assert_status(&s, Blocked, Some("boom"));
     let log = f.log();
     assert_eq!((log.configs.len(), log.stops), (2, 0));
-    assert_eq!(log.configs[1]["inbounds"], log.configs[0]["inbounds"]);
-    assert_eq!(
-        log.configs[1]["outbounds"],
-        json!([{"tag": "block", "protocol": "blackhole"}])
-    );
-    assert!(log.configs[1].get("routing").is_none());
+    assert_eq!(log.configs[1], blackhole_config(&log.configs[0]));
 }
 
 #[tokio::test]

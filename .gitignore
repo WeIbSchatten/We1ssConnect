@@ -13,3 +13,4 @@ expo-env.d.ts
 /desktop/
 modules/xray-vpn/android/src/main/jniLibs/
 modules/xray-vpn/android/build/
+modules/xray-vpn/ios/Frameworks/

@@ -2,7 +2,7 @@
 
 <h1 align="center">We1ssConnect</h1>
 
-<p align="center">VPN-клиент для Android, Windows, Linux и роутеров OpenWrt · VPN client for Android, Windows, Linux and OpenWrt routers</p>
+<p align="center">VPN-клиент для Android, Windows, macOS, Linux и роутеров OpenWrt · VPN client for Android, Windows, macOS, Linux and OpenWrt routers</p>
 
 <p align="center">
   <a href="https://github.com/WeIbSchatten/We1ssConnect/releases/latest">Скачать / Download</a> ·
@@ -20,6 +20,16 @@
 - DNS (Cloudflare, Google, Quad9, DoH), IPv6, фрагментация TLS, mux, исправление Reality для Xray 26.9.8+.
 - Плитка в шторке, автообновление подписок, обновление приложения из него самого.
 - Тёмная, светлая и AMOLED-темы, русский и английский язык.
+
+## macOS · Linux
+
+macOS 13+, Ubuntu 22.04+, Mint 21+, Debian 12+, Fedora, Arch, openSUSE · установка и обновление, без `sudo` · install and update, without `sudo`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/WeIbSchatten/We1ssConnect/main/install.sh | sh
+```
+
+iPhone, iPad: [нужен свой платный аккаунт Apple](https://weibschatten.github.io/We1ssConnect/ru/docs/ios/) · [you need your own paid Apple account](https://weibschatten.github.io/We1ssConnect/docs/ios/).
 
 ## Роутеры OpenWrt
 
@@ -61,6 +71,9 @@ cd android && ./gradlew assembleRelease
 npm run desktop:web
 (cd core && go build -o ../rust/target/release/ ./cmd/we1ssconnect-core)
 (cd rust && cargo build --release)      # rust/target/release/we1ssconnect
+
+# macOS (Go, Rust with both Apple targets, Xcode command line tools)
+scripts/build-macos.sh 1.14.1           # dist/we1ssconnect-desktop-1.14.1-macos-universal.dmg
 ```
 
 Подробности: [для разработчиков](https://weibschatten.github.io/We1ssConnect/ru/docs/help/develop/) ·

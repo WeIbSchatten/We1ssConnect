@@ -53,10 +53,13 @@ pub async fn open_as_admin(program: &Path) -> Result<()> {
     run_as_admin(program, Vec::new()).await.map(drop)
 }
 
+/// pkexec's exit status for a dismissed dialog.
+const DISMISSED: i32 = 126;
+
 /// What the elevation step's exit status means: pkexec answers 126 when the dialog is dismissed
 /// and 127 when the user is not authorized.
 pub fn exit_error(windows: bool, code: i32) -> AppError {
-    if !windows && matches!(code, 126 | 127) {
+    if !windows && matches!(code, DISMISSED | 127) {
         return AppError::new(DECLINED, DECLINED);
     }
     AppError::other(format!("elevated helper failed with code {code}"))
@@ -170,7 +173,69 @@ mod platform {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+mod platform {
+    use std::process::Stdio;
+
+    use super::*;
+
+    /// The password prompt is AppleScript's. It ends with error -128 when the user cancels.
+    pub fn run_as_admin(program: &Path, arguments: &[String]) -> Result<oneshot::Receiver<i32>> {
+        let mut command = tokio::process::Command::new("/usr/bin/osascript");
+        command
+            .args(["-e", &super::admin_script(program, arguments)])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped());
+        let child = command.spawn()?;
+        let (tell, exited) = oneshot::channel();
+        tokio::spawn(async move {
+            let code = match child.wait_with_output().await {
+                Ok(out) if String::from_utf8_lossy(&out.stderr).contains("-128") => super::DISMISSED,
+                Ok(out) => out.status.code().unwrap_or(-1),
+                Err(_) => -1,
+            };
+            tell.send(code)
+        });
+        Ok(exited)
+    }
+
+    pub fn unavailable() -> Option<&'static str> {
+        None
+    }
+}
+
+/// An AppleScript that runs a program as administrator. Xray's log can name servers, so it goes
+/// nowhere.
+#[cfg(any(target_os = "macos", test))]
+fn admin_script(program: &Path, arguments: &[String]) -> String {
+    let shell = |word: &str| format!("'{}'", word.replace('\'', r"'\''"));
+    let words: Vec<String> = std::iter::once(shell(&program.to_string_lossy()))
+        .chain(arguments.iter().map(|a| shell(a)))
+        .collect();
+    let line = format!("exec {} > /dev/null 2>&1", words.join(" "));
+    let quoted = line.replace('\\', r"\\").replace('"', "\\\"");
+    format!("do shell script \"{quoted}\" with prompt \"We1ssConnect\" with administrator privileges")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_path_cannot_break_out_of_the_administrator_command() {
+        let script = admin_script(
+            Path::new(r#"/Users/o'neil/a "b" \c/core"#),
+            &["--tun".into(), "$(id)".into()],
+        );
+        assert_eq!(
+            script,
+            r#"do shell script "exec '/Users/o'\\''neil/a \"b\" \\c/core' '--tun' '$(id)' > /dev/null 2>&1" with prompt "We1ssConnect" with administrator privileges"#
+        );
+    }
+}
+
+#[cfg(target_os = "linux")]
 mod platform {
     use std::process::Stdio;
 

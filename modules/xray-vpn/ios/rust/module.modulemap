@@ -1,0 +1,4 @@
+module We1ssRust {
+  header "We1ssRust.h"
+  export *
+}

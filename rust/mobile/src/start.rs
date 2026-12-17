@@ -8,7 +8,7 @@ use app_core::state::{self, Store};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-use crate::phone::{Android, Device, Phone};
+use crate::phone::{Device, Native, Phone};
 
 pub type App = app_core::app::App<Phone>;
 
@@ -24,25 +24,25 @@ pub struct Setup {
     pub device: Device,
 }
 
-pub async fn open(android: Arc<dyn Android>, setup: Setup) -> Result<Arc<App>> {
+pub async fn open(native: Arc<dyn Native>, setup: Setup) -> Result<Arc<App>> {
     let file = setup.data.join("store.json");
-    import(android.as_ref(), &file)?;
+    import(native.as_ref(), &file)?;
     let store = Arc::new(Store::open(&file)?);
-    let phone = Phone::new(android.clone(), setup.device);
+    let phone = Phone::new(native.clone(), setup.device);
     let app = Arc::new(App::new(phone, store, setup.geo, &setup.version)?);
     let (mut changes, shared) = (app.store.subscribe(), app.clone());
     tokio::spawn(async move {
         while changes.changed().await.is_ok() {
-            android.event("state", &shared.store.get().view().to_string());
+            native.event("state", &shared.store.get().view().to_string());
         }
     });
     Ok(app)
 }
 
 /// The old copy holds device tokens, so it goes away once the new file is safely there.
-fn import(android: &dyn Android, file: &Path) -> Result<()> {
+fn import(native: &dyn Native, file: &Path) -> Result<()> {
     if !file.exists() {
-        let old: Map<String, Value> = serde_json::from_str(&android.ask("old_data", "null")?)
+        let old: Map<String, Value> = serde_json::from_str(&native.ask("old_data", "null")?)
             .ok()
             .and_then(|mut answer: Value| serde_json::from_value(answer["ok"].take()).ok())
             .unwrap_or_default();
@@ -60,5 +60,5 @@ fn import(android: &dyn Android, file: &Path) -> Result<()> {
             std::fs::File::open(dir)?.sync_all()?;
         }
     }
-    android.ask("forget_old_data", "null").map(drop)
+    native.ask("forget_old_data", "null").map(drop)
 }

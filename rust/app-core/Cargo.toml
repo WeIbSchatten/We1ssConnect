@@ -17,6 +17,9 @@ tokio.workspace = true
 url.workspace = true
 rustls.workspace = true
 
+[target.'cfg(target_os = "ios")'.dependencies]
+webpki-roots = "1"
+
 [dev-dependencies]
 rustls-native-certs = "0.8"
 tempfile.workspace = true

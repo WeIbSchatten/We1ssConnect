@@ -1,14 +1,18 @@
 //! The system proxy that browsers and most programs follow.
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 mod linux;
+#[cfg(any(target_os = "macos", test))]
+mod macos;
 #[cfg(windows)]
 mod windows;
 
 use app_core::error::Result;
 use app_core::state::Store;
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 use linux as platform;
+#[cfg(target_os = "macos")]
+use macos as platform;
 pub use platform::SystemProxy;
 #[cfg(windows)]
 use windows as platform;

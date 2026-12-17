@@ -13,6 +13,11 @@ on:
         description: "Build only the OpenWrt packages; the apps are copied from the latest release"
         type: boolean
         default: false
+      only:
+        description: "Build one platform while working on it; never releases"
+        type: choice
+        options: [all, android, desktop, macos, ios]
+        default: all
   pull_request:
   push:
     branches: [main]
@@ -49,7 +54,7 @@ jobs:
         run: go vet ./... && go test ./...
 
   android:
-    if: ${{ !inputs.openwrt_only }}
+    if: ${{ !inputs.openwrt_only && contains(fromJSON('["", "all", "android"]'), inputs.only || 'all') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -198,7 +203,7 @@ jobs:
 
   # Windows and Linux: the same screens in a Tauri window; logic in Rust (rust/), Xray in Go (core/).
   desktop:
-    if: ${{ !inputs.openwrt_only }}
+    if: ${{ !inputs.openwrt_only && contains(fromJSON('["", "all", "desktop"]'), inputs.only || 'all') }}
     strategy:
       fail-fast: false
       matrix:
@@ -284,13 +289,20 @@ jobs:
 
       - name: Build for Linux
         if: runner.os == 'Linux'
-        working-directory: rust
         run: |
           # One file: the helper travels inside the program.
-          WE1SSCONNECT_EMBED_CORE="$WE1SSCONNECT_CORE" cargo build --release -p we1ssconnect
-          mkdir -p ../dist
-          cp target/release/we1ssconnect "../dist/we1ssconnect-desktop-${APP_VERSION}-${{ matrix.name }}"
-          ls -l ../dist
+          docker run --rm -v "$PWD:/src" -e WE1SSCONNECT_EMBED_CORE=/src/rust/core-bin/we1ssconnect-core \
+            mirror.gcr.io/library/ubuntu:22.04 bash /src/scripts/build-linux.sh
+          mkdir -p dist
+          cp rust/target/jammy/release/we1ssconnect "dist/we1ssconnect-desktop-${APP_VERSION}-${{ matrix.name }}"
+          ls -l dist
+
+      - name: Connect in VPN mode
+        if: runner.os == 'Linux'
+        run: |
+          systemctl is-active systemd-resolved
+          (cd core && go build -mod=mod -o "$RUNNER_TEMP/xray" github.com/xtls/xray-core/main && git checkout go.mod go.sum)
+          python3 scripts/test-vpn.py "$WE1SSCONNECT_CORE" "$RUNNER_TEMP/xray"
 
       - name: Start it on a virtual screen
         if: runner.os == 'Linux'
@@ -306,7 +318,7 @@ jobs:
             sleep 1
           done
           sleep 10
-          pid="$(pgrep -f '^dist/we1ssconnect-desktop' | head -1)"
+          pid="$(pgrep -f '^dist/we1ssconnect-desktop' | head -1 || true)"
           mkdir -p screen && import -window root screen/linux.png || true
           cat "$RUNNER_TEMP/app.log"
           echo "ready after ${second}s, pid ${pid:-none}"
@@ -314,7 +326,7 @@ jobs:
           colours="$(identify -format %k screen/linux.png)"
           echo "colours on the screen: $colours"
           # The three tabs and the Add button.
-          icons="$(grep -oE "icons=[0-9]+" "$RUNNER_TEMP/app.log" | tail -1 | cut -d= -f2)"
+          icons="$(grep -oE "icons=[0-9]+" "$RUNNER_TEMP/app.log" | tail -1 | cut -d= -f2 || true)"
           if [[ -z "$pid" || "$second" == 60 || "$colours" -lt 50 || "${icons:-0}" -lt 4 ]]; then
             ps -ef | grep -i webkit | grep -v grep || true
             [[ -z "$pid" ]] || sudo gdb -p "$pid" -batch -ex "thread apply all bt 14" 2>/dev/null | tail -120
@@ -358,17 +370,238 @@ jobs:
           name: we1ssconnect-${{ matrix.name }}
           path: dist/
 
+  macos:
+    if: ${{ !inputs.openwrt_only && contains(fromJSON('["", "all", "macos"]'), inputs.only || 'all') }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+      - name: Set up Rust
+        # Pinned: a new clippy must not fail a release.
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal --component clippy
+          rustup default 1.100.1
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry
+            rust/target
+          key: rust-macos-${{ hashFiles('rust/Cargo.lock') }}
+      - run: npm ci
+      - name: Stamp the version
+        run: |
+          version="${RELEASE_VERSION#v}"
+          [[ -n "$version" ]] || version="$(jq -r .expo.version app.json)"
+          jq --arg v "$version" '.expo.version = $v' app.json > app.json.tmp && mv app.json.tmp app.json
+          perl -0pi -e "s/^version = \".*?\"/version = \"$version\"/m" rust/Cargo.toml
+          grep -q "^version = \"$version\"" rust/Cargo.toml
+          echo "APP_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Export the screens
+        run: npm run desktop:web
+      - name: Test the app
+        run: |
+          mkdir -p rust/core-bin
+          (cd core && go vet ./helper && go test ./helper && go build -o ../rust/core-bin/we1ssconnect-core ./cmd/we1ssconnect-core)
+          export WE1SSCONNECT_CORE="$PWD/rust/core-bin/we1ssconnect-core"
+          cd rust
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace
+          cargo test -p we1ssconnect -- --ignored --test-threads 1
+      - name: Connect in VPN mode
+        run: |
+          (cd core && go build -mod=mod -o "$RUNNER_TEMP/xray" github.com/xtls/xray-core/main && git checkout go.mod go.sum)
+          python3 scripts/test-vpn.py "$PWD/rust/core-bin/we1ssconnect-core" "$RUNNER_TEMP/xray"
+      - name: Build the disk image
+        run: scripts/build-macos.sh "$APP_VERSION"
+      - name: Install, open and remove
+        run: |
+          (cd dist && shasum -a 256 *.dmg > SHA256SUMS && cat SHA256SUMS)
+          export WE1SSCONNECT_FILES="file://$PWD/dist"
+          sh < install.sh
+          app=/Applications/We1ssConnect.app
+          xattr -lr "$app" | grep com.apple.quarantine && exit 1
+          sleep 10
+          pgrep -fl "$app/Contents/MacOS/we1ssconnect"
+          # Over the running app; then once more from the terminal, where it tells what it drew.
+          sh < install.sh && sleep 5 && pkill -f "$app/Contents/MacOS/we1ssconnect$"; sleep 3
+          WE1SSCONNECT_TRACE=1 WE1SSCONNECT_DATA="$RUNNER_TEMP/data" "$app/Contents/MacOS/we1ssconnect" > app.log 2>&1 &
+          for _ in $(seq 60); do grep -qE "icons=([4-9]|[1-9][0-9])" app.log && break; sleep 1; done
+          mkdir -p screen && screencapture -x screen/macos.png || true
+          cat app.log
+          grep -qE "icons=([4-9]|[1-9][0-9])" app.log
+          # Told to end, it must leave by its own way out, which puts the system proxy back (143: it did not).
+          kill -TERM %1 && wait %1
+          open "$app" && sleep 5
+          sh -s -- --uninstall < install.sh
+          test ! -e "$app"
+          if pgrep -f "$app/Contents/MacOS/we1ssconnect$"; then exit 1; fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screen-macos
+          path: screen/
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v7
+        with:
+          name: we1ssconnect-macos-universal
+          path: dist/*.dmg
+
+  # iPhone and iPad: the app and its VPN extension. Without an Apple account the .ipa has no valid
+  # signature, and the simulator cannot run a VPN, so here it only opens.
+  ios:
+    if: ${{ !inputs.openwrt_only && contains(fromJSON('["", "all", "ios"]'), inputs.only || 'all') }}
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/cache@v5
+        id: libs
+        with:
+          path: modules/xray-vpn/ios/Frameworks
+          key: ios-libs-${{ hashFiles('core/*.go', 'core/go.*', 'rust/app-core/**', 'rust/mobile/**', 'rust/Cargo.lock', 'modules/xray-vpn/ios/rust/**', 'scripts/build-ios-libs.sh') }}
+      - uses: actions/setup-go@v7
+        if: steps.libs.outputs.cache-hit != 'true'
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+      - name: Build Xray and the app's logic
+        if: steps.libs.outputs.cache-hit != 'true'
+        run: |
+          rustup toolchain install 1.100.1 --profile minimal --component clippy
+          rustup default 1.100.1
+          rustup target add aarch64-apple-ios
+          (cd rust && cargo clippy --locked -p mobile --target aarch64-apple-ios -- -D warnings)
+          scripts/build-ios-libs.sh
+      - run: npm ci
+      - name: Stamp the version
+        run: |
+          version="${RELEASE_VERSION#v}"
+          [[ -n "$version" ]] || version="$(jq -r .expo.version app.json)"
+          jq --arg v "$version" '.expo.version = $v | .expo.ios.buildNumber = $v' app.json > app.json.tmp && mv app.json.tmp app.json
+          echo "APP_VERSION=$version" >> "$GITHUB_ENV"
+      - name: Generate the Xcode project
+        env:
+          LANG: en_US.UTF-8
+        run: |
+          npx expo prebuild --platform ios --no-install --clean
+          gem list -i xcodeproj > /dev/null || sudo gem install xcodeproj cocoapods --no-document
+          ruby scripts/ios-add-tunnel.rb
+          (cd ios && pod install)
+      - name: Build for the simulator
+        run: |
+          set -o pipefail
+          xcodebuild -workspace ios/We1ssConnect.xcworkspace -scheme We1ssConnect -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' ARCHS=arm64 -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO > simulator.log 2>&1 \
+            || { grep -nE -A6 ': (fatal )?error: |^(ld|error|fatal error): |Undefined symbols|commands failed|BUILD (FAILED|SUCCEEDED)' simulator.log | cut -c1-300 | tail -120; exit 1; }
+      - name: Open it in the simulator
+        run: |
+          app="$(ls -d build/Build/Products/Release-iphonesimulator/*.app)"
+          ls "$app/PlugIns"
+          device="$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][-1].udid')"
+          xcrun simctl boot "$device" && xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" "$app"
+          bundle=com.we1bschatten.we1ssconnect
+          mkdir -p screen
+          # Otherwise iOS asks "Open in We1ssConnect?" over the screens.
+          xcrun simctl spawn "$device" defaults write com.apple.launchservices.schemeapproval \
+            "com.apple.CoreSimulator.CoreSimulatorBridge-->we1ssconnect" "$bundle"
+          xcrun simctl launch "$device" "$bundle"
+          sleep 20
+          xcrun simctl io "$device" screenshot screen/ios-home.png
+          xcrun simctl openurl "$device" "we1ssconnect://settings"
+          sleep 6
+          xcrun simctl io "$device" screenshot screen/ios-settings.png
+          xcrun simctl openurl "$device" "we1ssconnect://add?url=vless%3A%2F%2Fce8d33df-3a64-4f10-8f9b-91c3a8e0c005%40203.0.113.7%3A443%23Test"
+          sleep 6
+          xcrun simctl io "$device" screenshot screen/ios-add.png
+          if cmp screen/ios-settings.png screen/ios-add.png; then echo "::error::the links did not open"; exit 1; fi
+          xcrun simctl spawn "$device" launchctl list | grep "$bundle"
+          data="$(xcrun simctl get_app_container "$device" "$bundle" data)"
+          log="$(find "$data" "$(dirname "$data")/../Shared" -name log.txt 2> /dev/null | head -1)"
+          [[ -z "$log" ]] || cat "$log"
+          [[ -z "$log" ]] || ! grep -E "did not open|did not start" "$log"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screen-ios
+          path: |
+            screen/
+            simulator.log
+          if-no-files-found: ignore
+      - name: Build for iPhones
+        run: |
+          set -o pipefail
+          xcodebuild -workspace ios/We1ssConnect.xcworkspace -scheme We1ssConnect -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO > device.log 2>&1 \
+            || { grep -nE -A6 ': (fatal )?error: |^(ld|error|fatal error): |Undefined symbols|commands failed|BUILD (FAILED|SUCCEEDED)' device.log | cut -c1-300 | tail -120; exit 1; }
+          app="$(ls -d build/Build/Products/Release-iphoneos/*.app)"
+          # An ad-hoc signature keeps the entitlements, which a signing tool needs to see.
+          codesign --force --sign - --entitlements modules/xray-vpn/ios/Tunnel/Tunnel.entitlements "$app/PlugIns/Tunnel.appex"
+          codesign --force --sign - --entitlements modules/xray-vpn/ios/Tunnel/Tunnel.entitlements "$app"
+          mkdir -p Payload dist && cp -R "$app" Payload/
+          zip -qry "dist/we1ssconnect-ios-$APP_VERSION-unsigned.ipa" Payload
+          ls -l dist; du -sh "$app" "$app/PlugIns/Tunnel.appex"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: we1ssconnect-ios
+          path: dist/
+
+  # Installs the program with install.sh on the distributions people use, and opens it.
+  linux-install:
+    if: ${{ !inputs.openwrt_only && contains(fromJSON('["", "all", "desktop"]'), inputs.only || 'all') }}
+    needs: desktop
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - mirror.gcr.io/library/ubuntu:22.04
+          - mirror.gcr.io/library/ubuntu:24.04
+          - mirror.gcr.io/library/ubuntu:26.04
+          - mirror.gcr.io/library/debian:12
+          - mirror.gcr.io/library/debian:13
+          - docker.io/linuxmintd/mint22-amd64
+          - registry.fedoraproject.org/fedora:43
+          - registry.fedoraproject.org/fedora:latest
+          - ghcr.io/archlinux/archlinux:latest
+          - registry.opensuse.org/opensuse/tumbleweed:latest
+          - registry.opensuse.org/opensuse/leap:16.0
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: we1ssconnect-linux-amd64
+          path: files
+      - name: Install, open, update and remove
+        run: |
+          (cd files && sha256sum ./* | sed 's# \./# #' > SHA256SUMS && cat SHA256SUMS)
+          docker run --rm --privileged --shm-size 1g -v "$PWD/files:/files:ro" -v "$PWD:/src:ro" \
+            "${{ matrix.image }}" sh /src/scripts/test-install.sh
+
   # The router packages (.ipk for OpenWrt 24.10, .apk for 25.12) ship in the same release.
   openwrt:
-    if: inputs.version || startsWith(github.ref, 'refs/tags/v')
+    if: (inputs.version && (inputs.only || 'all') == 'all') || startsWith(github.ref, 'refs/tags/v')
     uses: ./.github/workflows/openwrt.yml
     with:
       version: ${{ inputs.version || github.ref_name }}
 
   release:
     # A skipped job would skip the release too without !cancelled().
-    if: "!cancelled() && needs.check.result == 'success' && (inputs.openwrt_only || (needs.android.result == 'success' && needs.desktop.result == 'success')) && needs.openwrt.result == 'success' && (inputs.version || startsWith(github.ref, 'refs/tags/v'))"
-    needs: [check, android, desktop, openwrt]
+    if: "!cancelled() && needs.check.result == 'success' && (inputs.openwrt_only || (needs.android.result == 'success' && needs.desktop.result == 'success' && needs.macos.result == 'success' && needs.ios.result == 'success' && needs.linux-install.result == 'success')) && needs.openwrt.result == 'success' && (inputs.version || startsWith(github.ref, 'refs/tags/v'))"
+    needs: [check, android, desktop, macos, ios, linux-install, openwrt]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -385,11 +618,17 @@ jobs:
           version="${RELEASE_VERSION#v}"
           # An OpenWrt-only release keeps the latest apps on the latest-release page.
           if [[ "$OPENWRT_ONLY" == true ]]; then
-            gh release download --repo "$GITHUB_REPOSITORY" --dir dist --pattern 'we1ssconnect-android-*' --pattern 'we1ssconnect-desktop-*'
+            gh release download --repo "$GITHUB_REPOSITORY" --dir dist --pattern 'we1ssconnect-android-*' --pattern 'we1ssconnect-desktop-*' --pattern 'we1ssconnect-ios-*'
           fi
           cd dist
           # Phones are ARM; the x86_64 build is only for the emulator test.
           rm -f *-x86_64.apk *-x86.apk *.idsig
+          if [[ "$OPENWRT_ONLY" != true ]]; then
+            for file in android-"$version"-{arm64-v8a,armeabi-v7a}.apk desktop-"$version"-{windows-amd64-setup.exe,linux-amd64,macos-universal.dmg} \
+              ios-"$version"-unsigned.ipa openwrt-"$version".{ipk,apk}; do
+              [[ -s "we1ssconnect-$file" ]] || { echo "::error::we1ssconnect-$file is missing"; exit 1; }
+            done
+          fi
           sha256sum * > SHA256SUMS
           cd ..
           # Hand-written notes live in docs/release-notes/<version>.md; otherwise GitHub writes them.
@@ -399,7 +638,7 @@ jobs:
 
   # Installs the APK on an emulator and checks the data, a connection and the tile.
   smoke:
-    if: ${{ !inputs.openwrt_only }}
+    if: ${{ !inputs.openwrt_only && contains(fromJSON('["", "all", "android"]'), inputs.only || 'all') }}
     needs: android
     runs-on: ubuntu-latest
     steps:

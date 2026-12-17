@@ -18,10 +18,7 @@ export function listen<T>(event: string, cb: (payload: T) => void): () => void {
 export const initial = (window as unknown as { __WE1SS__?: Snapshot }).__WE1SS__;
 
 export const system: SystemParts = {
-  // The tray reads the settings itself.
-  setLanguage: () => undefined,
-  installedApps: async () => [],
-  appIcon: async () => null,
+  updates: true,
   vpnModeAvailable: () => tauri<{ ok: boolean; reason: string }>('vpn_mode_available'),
   openUrl: (url) => tauri<void>('open_url', { url }),
 };

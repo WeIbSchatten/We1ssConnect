@@ -14,6 +14,8 @@ const TUN_GATEWAY4: &str = "172.19.0.1/30";
 const TUN_GATEWAY6: &str = "fdfe:dcba:9876::1/126";
 const TUN_DNS: &str = "172.19.0.2";
 const TUN_NAME: &str = "We1ssConnect";
+/// macOS names its tunnels itself and only lets the number be chosen.
+const TUN_NAME_MACOS: &str = "utun88";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Os {
@@ -22,6 +24,7 @@ pub enum Os {
     Linux {
         resolved: bool,
     },
+    Macos,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,6 +66,12 @@ fn tun_settings(os: Os, ipv6: bool) -> Value {
         "name": TUN_NAME, "mtu": 1500, "gateway": gateway, "dns": [TUN_DNS], "autoSystemRoutingTable": routes,
     });
     match os {
+        // Like on Android, IPv6 goes into the tunnel even when it is off: nothing else would stop it
+        // from going around. The helper hands the gateway to the system as its DNS server.
+        Os::Macos => {
+            settings["name"] = TUN_NAME_MACOS.into();
+            settings["autoSystemRoutingTable"] = json!(["0.0.0.0/0", "::/0"]);
+        }
         // Without IPv6 routes into the TUN, "misconfigtun" stops IPv6 from going around it.
         Os::Windows if ipv6 => settings["autoSystemWfpBlockLeak"] = json!(["dns"]),
         Os::Windows => settings["autoSystemWfpBlockLeak"] = json!(["dns", "misconfigtun"]),
@@ -73,11 +82,15 @@ fn tun_settings(os: Os, ipv6: bool) -> Value {
 }
 
 /// Keeps a VPN config's TUN, and with it the routes, while every packet is dropped: the kill
-/// switch holds the line when the real config cannot start.
+/// switch holds the line when the real config cannot start. Names are asked into the void too: Xray
+/// takes over the system's DNS on Linux only when port 53 leads to a DNS outbound, and without that
+/// it would not start at all.
 pub fn blackhole_config(vpn: &Value) -> Value {
     json!({
         "inbounds": vpn["inbounds"],
-        "outbounds": [{"tag": "block", "protocol": "blackhole"}],
+        "dns": {"servers": ["1.1.1.1"]},
+        "outbounds": [{"tag": "block", "protocol": "blackhole"}, {"tag": "dns-out", "protocol": "dns"}],
+        "routing": {"rules": [{"type": "field", "inboundTag": ["tun-in"], "port": "53", "outboundTag": "dns-out"}]},
         "env": vpn["env"],
     })
 }

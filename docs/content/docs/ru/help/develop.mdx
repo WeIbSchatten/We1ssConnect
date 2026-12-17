@@ -72,12 +72,14 @@ npx tsc --noEmit && npx expo lint && npx jest --ci
 (cd rust && cargo clippy --all-targets && WE1SSCONNECT_CORE=$PWD/core-bin/we1ssconnect-core cargo test)
 ```
 
-Сборка для Windows и Linux описана в [README](https://github.com/WeIbSchatten/We1ssConnect#сборка--building).
+Сборка для Windows, macOS и Linux описана в [README](https://github.com/WeIbSchatten/We1ssConnect#сборка--building), для iPhone — на [её странице](../ios.mdx).
 
 ## CI и релизы
 
 `.github/workflows/android.yml` проверяет код, собирает APK (arm64-v8a, armeabi-v7a и x86_64
-для эмулятора) и запускает приложение на эмуляторе API 34.
+для эмулятора) и запускает приложение на эмуляторе API 34. Там же собираются версии для Windows,
+macOS, Linux и iOS, проверяется VPN на настоящих macOS и Linux и установка одной командой. Вход `only`
+запускает только одну платформу.
 
 Релиз: **Actions → Android → Run workflow** с номером версии. Workflow ставит версию и
 `versionCode`, подписывает APK ключом из секретов `ANDROID_KEYSTORE_B64` и

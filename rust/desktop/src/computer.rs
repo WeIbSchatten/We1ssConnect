@@ -83,6 +83,8 @@ impl System for Computer {
 pub async fn this_os() -> Os {
     if cfg!(windows) {
         Os::Windows
+    } else if cfg!(target_os = "macos") {
+        Os::Macos
     } else {
         Os::Linux {
             resolved: resolved_manages_dns().await,

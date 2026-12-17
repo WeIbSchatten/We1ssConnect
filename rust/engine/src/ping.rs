@@ -61,6 +61,8 @@ async fn system_ping(address: SocketAddr, limit: Duration) -> Option<i64> {
     let mut command = Command::new("ping");
     if cfg!(windows) {
         command.args(["-n", "2", "-w", &limit.as_millis().to_string()]);
+    } else if cfg!(target_os = "macos") {
+        command.args(["-c", "2", "-W", &limit.as_millis().to_string()]);
     } else {
         command.args(["-c", "2", "-W", &limit.as_secs().max(1).to_string()]);
     }

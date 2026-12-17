@@ -64,6 +64,7 @@ fn each_system_gets_its_own_leak_protection() {
         (Os::Windows, true, json!(["dns"]), Value::Null),
         (Os::Linux { resolved: true }, false, Value::Null, json!(true)),
         (Os::Linux { resolved: false }, false, Value::Null, Value::Null),
+        (Os::Macos, false, Value::Null, Value::Null),
     ] {
         let settings = tun(os, ipv6);
         assert_eq!(
@@ -75,6 +76,15 @@ fn each_system_gets_its_own_leak_protection() {
 }
 
 #[test]
+fn on_macos_ipv6_never_goes_around_the_tunnel() {
+    for ipv6 in [false, true] {
+        let settings = tun(Os::Macos, ipv6);
+        assert_eq!(settings["autoSystemRoutingTable"], json!(["0.0.0.0/0", "::/0"]));
+        assert_eq!(settings["name"], "utun88");
+    }
+}
+
+#[test]
 fn the_blackhole_keeps_the_tunnel_and_nothing_else() {
     let vpn = build(Inbounds::Tun {
         os: Os::Windows,
@@ -82,8 +92,10 @@ fn the_blackhole_keeps_the_tunnel_and_nothing_else() {
     });
     let hold = blackhole_config(&vpn);
     assert_eq!((&hold["inbounds"], &hold["env"]), (&vpn["inbounds"], &vpn["env"]));
-    assert_eq!(hold["outbounds"], json!([{"tag": "block", "protocol": "blackhole"}]));
-    assert_eq!(hold.as_object().unwrap().len(), 3);
+    // The first outbound takes whatever no rule names, the lookups of the DNS outbound included.
+    assert_eq!(hold["outbounds"][0], json!({"tag": "block", "protocol": "blackhole"}));
+    assert_eq!(hold["outbounds"][1], json!({"tag": "dns-out", "protocol": "dns"}));
+    assert_eq!(hold["outbounds"].as_array().unwrap().len(), 2);
 }
 
 /// core/helper/config_test.go feeds these files to Xray's own parser.
@@ -119,7 +131,7 @@ fn the_configs_xray_checks_are_the_ones_we_make() {
         "customRules": {"proxy": ["example.com"], "direct": ["10.20.0.0/16"], "block": ["keyword:tracker"]},
     });
     let shared = build_vpn_config(&servers, &servers[0], &serde_json::from_value(settings).unwrap(), false);
-    for (name, inbounds) in [
+    let mut made = [
         ("proxy", Inbounds::Proxy),
         (
             "windows",
@@ -135,8 +147,19 @@ fn the_configs_xray_checks_are_the_ones_we_make() {
                 ipv6: true,
             },
         ),
-    ] {
-        let made = desktop_config(shared.clone(), "/geo".as_ref(), inbounds);
+        (
+            "macos",
+            Inbounds::Tun {
+                os: Os::Macos,
+                ipv6: true,
+            },
+        ),
+    ]
+    .map(|(name, inbounds)| (name, desktop_config(shared.clone(), "/geo".as_ref(), inbounds)))
+    .to_vec();
+    let held = blackhole_config(&made[2].1);
+    made.push(("blocked", held));
+    for (name, made) in made {
         let file = format!("{}/../fixtures/desktop-{name}.json", env!("CARGO_MANIFEST_DIR"));
         if std::env::var_os("UPDATE_FIXTURES").is_some() {
             std::fs::write(&file, serde_json::to_string_pretty(&made).unwrap() + "\n").unwrap();

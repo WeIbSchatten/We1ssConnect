@@ -41,7 +41,7 @@ fn setup(handle: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
     let computer = Computer::new(computer::core_program(&dir)?, dir.clone(), store.clone());
     let helper_died = computer.recover();
     let session = Session::new(computer, CHECK_EVERY);
-    if helper_died && !cfg!(windows) {
+    if helper_died && cfg!(target_os = "linux") {
         session.report("vpn-stale");
     }
     let geo_dir = dir.join("geo");
@@ -58,7 +58,24 @@ fn setup(handle: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
         .in_tray
         .store(window::tray(handle, &app), Ordering::Relaxed);
     handle.manage(app);
+    #[cfg(unix)]
+    quit_when_told(handle.clone());
     Ok(())
+}
+
+/// A logout, an uninstall or an update asks with a signal; leaving at once would leave the system
+/// proxy pointing at nobody.
+#[cfg(unix)]
+fn quit_when_told(handle: tauri::AppHandle) {
+    use tokio::signal::unix::{SignalKind, signal};
+    tauri::async_runtime::spawn(async move {
+        let (Ok(mut ended), Ok(mut interrupted)) = (signal(SignalKind::terminate()), signal(SignalKind::interrupt()))
+        else {
+            return;
+        };
+        tokio::select! { _ = ended.recv() => {}, _ = interrupted.recv() => {} }
+        handle.exit(0);
+    });
 }
 
 /// Tells the window about every change of the state and the connection.
@@ -111,6 +128,11 @@ fn main() {
         }
     };
     running.run(|handle, event| {
+        // A click on the Dock icon brings back the window that the close button hid.
+        #[cfg(target_os = "macos")]
+        if let RunEvent::Reopen { .. } = event {
+            window::show(handle);
+        }
         // The last chance to give the system proxy and the routes back.
         if let (RunEvent::Exit, Some(app)) = (event, handle.try_state::<Arc<App>>()) {
             tauri::async_runtime::block_on(app.platform.session.stop());

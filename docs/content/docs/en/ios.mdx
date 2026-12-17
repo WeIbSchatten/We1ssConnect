@@ -1,0 +1,48 @@
+---
+title: "iPhone and iPad"
+description: "A build for iOS 16.4 and newer that you sign with your own Apple account."
+icon: TabletSmartphone
+---
+
+<Callout type="warn">
+  This is a first build. The screens are checked in the simulator, but we have not run the VPN itself
+  on a real iPhone: the simulator cannot do it.
+</Callout>
+
+The app is not in the App Store. To install it you need a **paid** Apple Developer account: a VPN on
+iOS works through the Network Extension permission, which a free Apple ID does not get. So tools that
+install apps with a free Apple ID will not do.
+
+## Build and install from Xcode
+
+This is the most reliable way: Xcode makes the profiles itself. You need a Mac with Xcode, Node.js,
+Go, Rust and CocoaPods.
+
+```bash
+git clone https://github.com/WeIbSchatten/We1ssConnect && cd We1ssConnect
+npm ci
+scripts/build-ios-libs.sh
+npx expo prebuild --platform ios --no-install
+ruby scripts/ios-add-tunnel.rb
+(cd ios && pod install)
+open ios/We1ssConnect.xcworkspace
+```
+
+In Xcode pick your team (Signing & Capabilities) for **both** targets, `We1ssConnect` and `Tunnel`,
+and press Run. App and group identifiers are unique at Apple: replace
+`com.we1bschatten.we1ssconnect` and `group.com.we1bschatten.we1ssconnect` with your own in `app.json`
+before `prebuild`.
+
+## Sign the file from the release
+
+Sign `we1ssconnect-ios-<version>-unsigned.ipa` with your certificate, together with the extension
+inside it. Both need:
+
+- the Network Extensions → Packet Tunnel permission;
+- the same App Groups group. Put its name in the `We1ssAppGroup` key of `Info.plist` of the app and of
+  the extension too. Without the group the app says so when you connect.
+
+## What differs from Android
+
+- No per-app routing and no tile: iOS does not allow it.
+- The app does not update itself; install a new version the same way.

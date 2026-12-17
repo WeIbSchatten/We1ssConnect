@@ -12,7 +12,7 @@ use app_core::geo::Sources;
 use app_core::state::Store;
 use common::{TestServer, reply};
 use serde_json::{Value, json};
-use we1ssconnect::phone::{Android, Phone};
+use we1ssconnect::phone::{Native, Phone};
 use we1ssconnect::start::{App, open};
 
 #[derive(Default)]
@@ -34,7 +34,7 @@ impl Fake {
     }
 }
 
-impl Android for Fake {
+impl Native for Fake {
     fn ask(&self, question: &str, args: &str) -> Result<String> {
         let args = serde_json::from_str(args).unwrap();
         self.asked.lock().unwrap().push((question.into(), args));

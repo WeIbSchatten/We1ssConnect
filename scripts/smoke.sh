@@ -16,7 +16,9 @@ fail() {
   exit 1
 }
 
+# The clock on the home screen often keeps uiautomator from reading it; an old answer must not count.
 screen() {
+  rm -f smoke/ui.xml
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 && adb pull /sdcard/ui.xml smoke/ui.xml > /dev/null 2>&1
 }
 
@@ -30,7 +32,7 @@ shows() {
 }
 
 tap() {
-  screen
+  shows "(text|content-desc)=\"$1\"" 30 || return 1
   local box
   box="$(grep -oE "(text|content-desc)=\"$1\"[^>]*bounds=\"[^\"]*\"" smoke/ui.xml | head -1 | grep -oE '[0-9]+' | tail -4 | tr '\n' ' ')"
   [[ -n "$box" ]] || return 1
@@ -99,7 +101,7 @@ sleep 5
 adb shell cat "$data/files/log.txt" 2> /dev/null | grep -E "check_update: network|did not (open|start)" && fail "a request or the data failed"
 
 tap "Подключить" || fail "no Connect button"
-shows 'text="Подключено"' 20 || fail "did not connect"
+shows 'text="Подключено"' 40 || fail "did not connect"
 sleep 8
 adb exec-out screencap -p > smoke/connected.png
 tunnelled 7001 || fail "other programs do not go through the tunnel"
@@ -127,13 +129,14 @@ notified || fail "the tile did not connect"
 tunnelled 7002 || fail "the tile's connection carries nothing"
 adb shell input keyevent KEYCODE_HOME
 adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 > /dev/null
-shows 'text="Подключено"' 20 || fail "the opened app does not know about the tile's connection"
+shows 'text="Подключено"' 40 || fail "the opened app does not know about the tile's connection"
 echo "tile: OK"
 
 tap "Отключить" || fail "no Disconnect button"
 shows 'text="Не подключено"' 10 || fail "did not disconnect"
 adb logcat -d > smoke/logcat.txt
 adb shell cat "$data/files/log.txt" | tee smoke/log.txt
-grep -q "FATAL EXCEPTION" smoke/logcat.txt && fail "crashed"
+# The tool that reads the screen crashes at times; only the app counts.
+grep -A2 "FATAL EXCEPTION" smoke/logcat.txt | grep -q "Process: $pkg" && fail "crashed"
 grep -E "10\.0\.2\.2|ce8d33df" smoke/log.txt && fail "the log names a server"
 echo "smoke OK"

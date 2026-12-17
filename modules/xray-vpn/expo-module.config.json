@@ -1,5 +1,8 @@
 {
-  "platforms": ["android"],
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["XrayVpnModule"]
+  },
   "android": {
     "modules": ["com.we1bschatten.xrayvpn.XrayVpnModule"]
   }
