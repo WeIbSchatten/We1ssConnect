@@ -20,8 +20,8 @@ CORE, XRAY = sys.argv[1:3]
 # Xray refuses VLESS without TLS to a public name, and Shadowsocks sends UDP from the network card,
 # which does not reach this machine itself. VMess does neither.
 LOGIN = {"id": "ce8d33df-3a64-4f10-8f9b-91c3a8e0c005"}
-DNS = "172.19.0.1"
 MAC = sys.platform == "darwin"
+DNS = "172.19.0.1" if MAC else "172.19.0.2"
 # A public name of this very machine: resolving it must not need the tunnel it is for.
 SERVER = "127.0.0.1.nip.io"
 root = pathlib.Path(__file__).resolve().parent.parent
