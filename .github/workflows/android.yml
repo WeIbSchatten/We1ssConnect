@@ -297,6 +297,13 @@ jobs:
           cp rust/target/jammy/release/we1ssconnect "dist/we1ssconnect-desktop-${APP_VERSION}-${{ matrix.name }}"
           ls -l dist
 
+      - name: Connect in VPN mode
+        if: runner.os == 'Linux'
+        run: |
+          systemctl is-active systemd-resolved
+          (cd core && go build -mod=mod -o "$RUNNER_TEMP/xray" github.com/xtls/xray-core/main && git checkout go.mod go.sum)
+          python3 scripts/test-vpn.py "$WE1SSCONNECT_CORE" "$RUNNER_TEMP/xray"
+
       - name: Start it on a virtual screen
         if: runner.os == 'Linux'
         run: |
@@ -411,7 +418,7 @@ jobs:
       - name: Connect in VPN mode
         run: |
           (cd core && go build -mod=mod -o "$RUNNER_TEMP/xray" github.com/xtls/xray-core/main && git checkout go.mod go.sum)
-          python3 scripts/test-macos-vpn.py "$PWD/rust/core-bin/we1ssconnect-core" "$RUNNER_TEMP/xray"
+          python3 scripts/test-vpn.py "$PWD/rust/core-bin/we1ssconnect-core" "$RUNNER_TEMP/xray"
       - name: Build the disk image
         run: scripts/build-macos.sh "$APP_VERSION"
       - name: Install, open and remove
@@ -430,8 +437,12 @@ jobs:
           mkdir -p screen && screencapture -x screen/macos.png || true
           cat app.log
           grep -qE "icons=([4-9]|[1-9][0-9])" app.log
+          # Told to end, it must leave by its own way out, which puts the system proxy back (143: it did not).
+          kill -TERM %1 && wait %1
+          open "$app" && sleep 5
           sh -s -- --uninstall < install.sh
           test ! -e "$app"
+          if pgrep -f "$app/Contents/MacOS/we1ssconnect$"; then exit 1; fi
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -585,8 +596,8 @@ jobs:
 
   release:
     # A skipped job would skip the release too without !cancelled().
-    if: "!cancelled() && needs.check.result == 'success' && (inputs.openwrt_only || (needs.android.result == 'success' && needs.desktop.result == 'success' && needs.macos.result == 'success')) && needs.openwrt.result == 'success' && (inputs.version || startsWith(github.ref, 'refs/tags/v'))"
-    needs: [check, android, desktop, macos, openwrt]
+    if: "!cancelled() && needs.check.result == 'success' && (inputs.openwrt_only || (needs.android.result == 'success' && needs.desktop.result == 'success' && needs.macos.result == 'success' && needs.ios.result == 'success' && needs.linux-install.result == 'success')) && needs.openwrt.result == 'success' && (inputs.version || startsWith(github.ref, 'refs/tags/v'))"
+    needs: [check, android, desktop, macos, ios, linux-install, openwrt]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -603,11 +614,17 @@ jobs:
           version="${RELEASE_VERSION#v}"
           # An OpenWrt-only release keeps the latest apps on the latest-release page.
           if [[ "$OPENWRT_ONLY" == true ]]; then
-            gh release download --repo "$GITHUB_REPOSITORY" --dir dist --pattern 'we1ssconnect-android-*' --pattern 'we1ssconnect-desktop-*'
+            gh release download --repo "$GITHUB_REPOSITORY" --dir dist --pattern 'we1ssconnect-android-*' --pattern 'we1ssconnect-desktop-*' --pattern 'we1ssconnect-ios-*'
           fi
           cd dist
           # Phones are ARM; the x86_64 build is only for the emulator test.
           rm -f *-x86_64.apk *-x86.apk *.idsig
+          if [[ "$OPENWRT_ONLY" != true ]]; then
+            for file in android-"$version"-{arm64-v8a,armeabi-v7a}.apk desktop-"$version"-{windows-amd64-setup.exe,linux-amd64,macos-universal.dmg} \
+              ios-"$version"-unsigned.ipa openwrt-"$version".{ipk,apk}; do
+              [[ -s "we1ssconnect-$file" ]] || { echo "::error::we1ssconnect-$file is missing"; exit 1; }
+            done
+          fi
           sha256sum * > SHA256SUMS
           cd ..
           # Hand-written notes live in docs/release-notes/<version>.md; otherwise GitHub writes them.

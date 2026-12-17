@@ -161,6 +161,8 @@ impl Platform for Desktop {
         // The connection stays until the installer really runs: the user may refuse its prompt.
         system::install(file).await?;
         self.session.stop().await;
+        #[cfg(unix)]
+        system::start_after_us()?;
         self.handle.exit(0);
         Ok(())
     }

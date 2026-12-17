@@ -80,6 +80,9 @@ final class AppHost {
     case "status": return status()
     case "allow_vpn": return try allow()
     case "start":
+      guard Shared.hasGroup else {
+        throw Failure(message: "this copy is signed without the app group \(Shared.group)")
+      }
       Shared.request = args
       if isUp {
         _ = try tell("reload", [:])
@@ -183,7 +186,15 @@ final class AppHost {
 
   /// Adds the VPN configuration; iOS asks the user the first time. False when the user refused.
   private func allow() throws -> Bool {
-    let manager = self.manager ?? NETunnelProviderManager()
+    // The user may have changed or removed the configuration in Settings meanwhile.
+    let loaded = DispatchSemaphore(value: 0)
+    var found: NETunnelProviderManager?
+    NETunnelProviderManager.loadAllFromPreferences { all, _ in
+      found = all?.first
+      loaded.signal()
+    }
+    loaded.wait()
+    let manager = found ?? NETunnelProviderManager()
     let settings = NETunnelProviderProtocol()
     settings.providerBundleIdentifier = (Bundle.main.bundleIdentifier ?? "") + ".tunnel"
     settings.serverAddress = "We1ssConnect"
@@ -220,8 +231,8 @@ final class AppHost {
       reply = $0
       done.signal()
     }
-    // A reload starts Xray; everything else is quicker.
-    guard done.wait(timeout: .now() + 30) == .success, let reply else { throw Failure(message: "the VPN did not answer") }
+    // Many servers that do not answer take the longest.
+    guard done.wait(timeout: .now() + 90) == .success, let reply else { throw Failure(message: "the VPN did not answer") }
     let answer = try JSONSerialization.jsonObject(with: reply) as? [String: Any] ?? [:]
     if let error = answer["error"] as? [String: Any] {
       throw Failure(code: error["code"] as? String ?? "core", message: error["message"] as? String ?? "")

@@ -55,7 +55,7 @@ pub async fn install(file: &Path) -> Result<()> {
     engine::elevate::open_as_admin(file).await
 }
 
-/// Swaps the running app for the one in the downloaded disk image and starts it.
+/// Swaps the running app for the one in the downloaded disk image.
 #[cfg(target_os = "macos")]
 pub async fn install(file: &Path) -> Result<()> {
     let program = std::env::current_exe()?;
@@ -69,9 +69,7 @@ pub async fn install(file: &Path) -> Result<()> {
     if app.to_string_lossy().contains("/AppTranslocation/") {
         return Err(AppError::other("move We1ssConnect to Applications first"));
     }
-    replace_app(file, app)?;
-    Command::new("/usr/bin/open").arg("-n").arg(app).spawn()?;
-    Ok(())
+    replace_app(file, app)
 }
 
 #[cfg(target_os = "macos")]
@@ -116,13 +114,40 @@ fn replace_app(image: &Path, app: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Swaps the running program for the downloaded one and starts it. The copy goes next to the
+/// Swaps the running program for the downloaded one. The copy goes next to the
 /// program first, so the final rename stays on one filesystem.
 #[cfg(target_os = "linux")]
 pub async fn install(file: &Path) -> Result<()> {
-    let program = std::env::var_os("APPIMAGE").map_or_else(std::env::current_exe, |path| Ok(path.into()))?;
-    replace(file, &program)?;
-    Command::new(program).spawn()?;
+    replace(file, &program()?)
+}
+
+#[cfg(target_os = "linux")]
+fn program() -> Result<std::path::PathBuf> {
+    // After an update Linux adds a note to the path of the file that is running.
+    let path = std::env::var_os("APPIMAGE").map_or_else(std::env::current_exe, |path| Ok(path.into()))?;
+    let text = path.to_string_lossy();
+    Ok(text.strip_suffix(" (deleted)").map_or_else(|| path.clone(), Into::into))
+}
+
+/// Starts the installed version once this process is gone: earlier, the new one would take us for a
+/// second window and leave.
+#[cfg(unix)]
+pub fn start_after_us() -> Result<()> {
+    use std::os::unix::process::CommandExt;
+    let mut command = Command::new("/bin/sh");
+    command
+        .args([
+            "-c",
+            r#"while kill -0 "$0" 2> /dev/null; do sleep 0.2; done; exec "$@""#,
+        ])
+        .arg(std::process::id().to_string());
+    #[cfg(target_os = "macos")]
+    command
+        .arg("/usr/bin/open")
+        .args(std::env::current_exe()?.ancestors().nth(3));
+    #[cfg(target_os = "linux")]
+    command.arg(program()?);
+    command.process_group(0).spawn()?;
     Ok(())
 }
 

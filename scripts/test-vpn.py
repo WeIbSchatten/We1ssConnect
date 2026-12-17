@@ -1,8 +1,8 @@
-"""VPN mode on a real Mac, in CI: the app's own TUN config, its helper as administrator, and an Xray
+"""VPN mode on a real Mac or Linux, in CI: the app's own TUN config, its helper as administrator, and an Xray
 server on the same machine. Checks another program's traffic, the system's DNS, a reconnect, the
 kill switch's blackhole and what is left after the helper is killed.
 
-usage: test-macos-vpn.py <we1ssconnect-core> <xray server program>
+usage: test-vpn.py <we1ssconnect-core> <xray server program>
 """
 
 import json
@@ -19,8 +19,11 @@ import urllib.request
 CORE, XRAY = sys.argv[1:3]
 ID = "ce8d33df-3a64-4f10-8f9b-91c3a8e0c005"
 DNS = "172.19.0.1"
+MAC = sys.platform == "darwin"
+# A public name of this very machine: resolving it must not need the tunnel it is for.
+SERVER = "127.0.0.1.nip.io"
 root = pathlib.Path(__file__).resolve().parent.parent
-log = pathlib.Path("macos-access.log").resolve()
+log = pathlib.Path("vpn-access.log").resolve()
 log.unlink(missing_ok=True)
 
 
@@ -31,7 +34,8 @@ def out(*command):
 def probe(port):
     """A connection of another program to an address nobody else asks for."""
     # It has to say something: Xray looks at the first bytes before it passes a connection on.
-    subprocess.run(["nc", "-G", "3", "-w", "3", "8.8.4.4", str(port)], input=b"hello\n", capture_output=True)
+    wait = ["-G", "3"] if MAC else ["-N"]
+    subprocess.run(["nc", *wait, "-w", "3", "8.8.4.4", str(port)], input=b"hello\n", capture_output=True)
     time.sleep(1)
     return f"tcp:8.8.4.4:{port}" in log.read_text()
 
@@ -48,11 +52,28 @@ def until(check, seconds=15):
 def expect(ok, what):
     print(("ok: " if ok else "FAILED: ") + what, flush=True)
     if not ok:
-        print(out("scutil", "--dns")[:1500], out("netstat", "-rnf", "inet")[:2500], log.read_text()[-2000:], sep="\n")
+        print(dns()[:1500], routes()[:2500], log.read_text()[-2000:], sep="\n")
         sys.exit(1)
 
 
-interface = next(line.split()[-1] for line in out("route", "-n", "get", "default").splitlines() if "interface:" in line)
+def dns():
+    return out("scutil", "--dns") if MAC else out("resolvectl", "dns")
+
+
+def routes():
+    return out("netstat", "-rnf", "inet") if MAC else out("ip", "route", "show", "table", "all")
+
+
+def forget_names():
+    subprocess.run(["sudo", "dscacheutil", "-flushcache"] if MAC else ["sudo", "resolvectl", "flush-caches"])
+    if MAC:
+        subprocess.run(["sudo", "killall", "-HUP", "mDNSResponder"])
+
+
+if MAC:
+    interface = next(line.split()[-1] for line in out("route", "-n", "get", "default").splitlines() if "interface:" in line)
+else:
+    interface = out("ip", "route", "show", "default").split(" dev ")[1].split()[0]
 server = {
     "log": {"access": str(log), "loglevel": "warning"},
     "inbounds": [{"listen": "127.0.0.1", "port": 10443, "protocol": "vless",
@@ -64,14 +85,14 @@ pathlib.Path("server.json").write_text(json.dumps(server))
 log.touch()
 servers = subprocess.Popen([XRAY, "run", "-c", "server.json"])
 
-made = json.loads((root / "rust/fixtures/desktop-macos.json").read_text())
+made = json.loads((root / "rust/fixtures/desktop-{}.json".format("macos" if MAC else "linux")).read_text())
 config = {
     "log": {"loglevel": "warning"},
     "inbounds": made["inbounds"],
     "dns": {"servers": ["9.9.9.9"], "queryStrategy": "UseIPv4"},
     "outbounds": [
         {"tag": "s-a", "protocol": "vless",
-         "settings": {"address": "127.0.0.1", "port": 10443, "id": ID, "encryption": "none"},
+         "settings": {"address": SERVER, "port": 10443, "id": ID, "encryption": "none"},
          "streamSettings": {"network": "raw", "security": "none"}},
         {"tag": "dns-out", "protocol": "dns"},
     ],
@@ -117,7 +138,7 @@ def start(port, config):
 
 
 def clean():
-    return DNS not in out("scutil", "--dns") and "utun88" not in out("netstat", "-rnf", "inet")
+    return DNS not in dns() and made["inbounds"][0]["settings"]["name"] not in routes()
 
 
 signal.alarm(240)
@@ -126,16 +147,17 @@ try:
     helper = launch(18931)
     start(18931, config)
     expect(until(lambda: probe(7001)), "another program goes through the tunnel")
-    expect(DNS in out("scutil", "--dns").split("resolver #2")[0], "the tunnel's DNS comes first")
-    subprocess.run(["sudo", "dscacheutil", "-flushcache"])
+    expect(DNS in dns().split("resolver #2")[0], "the system asks the tunnel's DNS")
+    forget_names()
     expect(bool(socket.getaddrinfo("one.one.one.one", 443)), "names resolve")
     expect("udp:9.9.9.9:53" in log.read_text(), "the system's DNS goes through the tunnel")
     page = out("curl", "-sS", "--max-time", "15", "-o", "/dev/null", "-w", "%{http_code}", "https://www.gstatic.com/generate_204")
     expect(page == "204", f"a page opens ({page})")
 
     print("memory, KB:", [l for l in out("ps", "-axo", "rss,command").splitlines() if "we1ssconnect-core --tun" in l and "sudo" not in l], flush=True)
+    forget_names()
     start(18931, config)
-    expect(until(lambda: probe(7002)), "a reconnect keeps working")
+    expect(until(lambda: probe(7002)), "a reconnect keeps working, and finds the server by its name again")
     block = {"inbounds": config["inbounds"], "outbounds": [{"tag": "block", "protocol": "blackhole"}]}
     start(18931, block)
     expect(not probe(7003), "the kill switch lets nothing to the server")
@@ -154,7 +176,7 @@ try:
     expect(until(clean), "a killed helper leaves nothing behind")
     page = out("curl", "-sS", "--max-time", "15", "-o", "/dev/null", "-w", "%{http_code}", "https://www.gstatic.com/generate_204")
     expect(page == "204", "the internet works after that")
-    print("macOS VPN OK")
+    print("VPN OK")
 finally:
     subprocess.run(["sudo", "pkill", "-9", "-f", "we1ssconnect-core --tun"])
     servers.kill()

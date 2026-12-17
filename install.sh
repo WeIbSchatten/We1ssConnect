@@ -58,7 +58,7 @@ download() {
 		die "GitHub не отвечает, проверьте интернет." "GitHub does not answer, check the internet access."
 	name="$(sed -n "s/^[0-9a-f]\{64\} [ *]\($1\)\$/\1/p" "$tmp/sums" | head -n 1)"
 	[ -n "$name" ] || die "в последнем релизе нет файла для этой системы." "the latest release has no file for this system."
-	say "Скачиваю $name…" "Downloading $name…"
+	say "Скачиваю ${name}…" "Downloading ${name}…"
 	fetch "$FILES/$name" "$tmp/$name" || die "не удалось скачать $name." "could not download $name."
 	check=sha256sum
 	command -v sha256sum > /dev/null 2>&1 || check="shasum -a 256"
@@ -72,15 +72,19 @@ make_tmp() {
 	trap 'exit 1' INT TERM
 }
 
+refuse_sudo() {
+	if [ -n "${SUDO_USER:-}" ] && [ "$(id -u)" = 0 ]; then
+		die "запустите без sudo: программа ставится вашему пользователю, пароль спросится, когда понадобится." \
+			"run it without sudo: the program is installed for your user, and the password is asked when needed."
+	fi
+}
+
 check_linux() {
 	case "$(uname -m)" in
 		x86_64 | amd64) ;;
 		*) die "пока есть только сборка x86_64, а у вас $(uname -m)." "there is only an x86_64 build, and this is $(uname -m)." ;;
 	esac
-	if [ -n "${SUDO_USER:-}" ] && [ "$(id -u)" = 0 ]; then
-		die "запустите без sudo: программа ставится вашему пользователю, пароль спросится, когда понадобится." \
-			"run it without sudo: the program is installed for your user, and the password is asked when needed."
-	fi
+	refuse_sudo
 	if [ -e /etc/openwrt_release ]; then
 		die "это OpenWrt, для него другая команда: см. README." "this is OpenWrt, which has another command: see the README."
 	fi
@@ -165,11 +169,17 @@ install_linux() {
 	cp "$tmp/$name" "$bin.new"
 	mv -f "$bin.new" "$bin"
 	write_menu_entry
+	if pgrep -u "$(id -u)" -f "^$bin\$" > /dev/null 2>&1; then
+		say "We1ssConnect открыт: закройте и откройте его снова, чтобы перейти на новую версию." "We1ssConnect is open: quit and open it again to get the new version."
+	fi
 	say "Готово. We1ssConnect есть в меню приложений; запуск из терминала: $bin" \
 		"Done. We1ssConnect is in the applications menu; from a terminal: $bin"
 }
 
 uninstall_linux() {
+	refuse_sudo
+	# It puts the proxy settings back on its way out.
+	pkill -TERM -u "$(id -u)" -f "^$bin\$" 2> /dev/null && sleep 3
 	rm -f "$bin" "$entry" "$icon"
 	say "We1ssConnect удалён. Серверы и настройки остались в ~/.config/We1ssConnect." \
 		"We1ssConnect is removed. Servers and settings stay in ~/.config/We1ssConnect."
@@ -186,11 +196,12 @@ mac_app() {
 
 quit_mac() {
 	pkill -f "$app/Contents/MacOS/we1ssconnect\$" 2> /dev/null || return 0
-	# It puts the proxy settings back on its way out.
-	for _ in 1 2 3 4 5 6 7 8 9 10; do
+	# It puts the proxy settings back on its way out; without it nothing else would.
+	for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
 		pgrep -f "$app/Contents/MacOS/we1ssconnect\$" > /dev/null 2>&1 || return 0
 		sleep 1
 	done
+	die "We1ssConnect не закрывается. Закройте его сами и повторите команду." "We1ssConnect does not quit. Quit it yourself and run the command again."
 }
 
 install_mac() {

@@ -23,7 +23,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
 
   override func startTunnel(options: [String: NSObject]?, completionHandler: @escaping (Error?) -> Void) {
     XraybridgeLimitMemory(Self.memoryMegabytes)
-    guard let saved = Shared.request else {
+    guard Shared.request != nil else {
       publish("error", "no server was chosen yet")
       completionHandler(Failure(message: "no server was chosen yet"))
       return
@@ -36,7 +36,8 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
           completionHandler(error)
           return
         }
-        request = saved
+        // Read here: the app may have asked for another server while iOS set the tunnel up.
+        request = Shared.request ?? [:]
         // With the kill switch a failed start still holds the tunnel, so it counts as started.
         let failure = connect()
         completionHandler(killSwitch ? nil : failure)

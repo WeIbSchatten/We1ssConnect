@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -66,6 +67,9 @@ func RunElevated(args []string) error {
 		}
 		end()
 	}()
+	if runtime.GOOS != "windows" {
+		resolveOutsideTheTunnel(systemServers)
+	}
 	vpn := newTunnel(Xray{})
 	serve(ln, vpn, Handler(vpn, nil, token, end), done)
 	return nil

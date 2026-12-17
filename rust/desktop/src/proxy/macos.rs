@@ -57,13 +57,11 @@ fn networksetup(arguments: &[&str]) -> Result<String> {
     Err(AppError::other(format!("networksetup: {text}")))
 }
 
-/// The services that are on; a star marks the others, and the first line explains the star.
+/// All services, switched off ones too: they may come back while we are connected. A star marks
+/// those, and the first line explains the star.
 fn services(list: &str) -> Vec<String> {
-    let names = list.lines().skip(1).map(str::trim);
-    names
-        .filter(|n| !n.is_empty() && !n.starts_with('*'))
-        .map(Into::into)
-        .collect()
+    let names = list.lines().skip(1).map(|n| n.trim().trim_start_matches('*'));
+    names.filter(|n| !n.is_empty()).map(Into::into).collect()
 }
 
 fn field<'a>(answer: &'a str, name: &str) -> &'a str {
@@ -103,44 +101,32 @@ impl SystemProxy {
     pub fn read(&self) -> Result<Saved> {
         let mut saved = Saved::default();
         for name in services(&networksetup(&["-listallnetworkservices"])?) {
-            let ask = |option: &str| networksetup(&[&format!("-get{option}"), &name]);
-            let mut proxies = Vec::new();
-            for kind in KINDS {
-                let found = proxy(&ask(kind)?);
-                proxies.push(if found.ours() { Proxy::default() } else { found });
-            }
-            let script = ask("autoproxyurl")?;
-            let script = (field(&script, "Enabled") == "Yes").then(|| field(&script, "URL").to_string());
-            let direct = direct(&ask("proxybypassdomains")?);
-            saved.services.push(Service {
-                proxies,
-                script,
-                direct,
-                name,
-            });
+            // A service that cannot be read cannot be pointed at us either.
+            saved.services.extend(read(name).ok());
         }
         Ok(saved)
     }
 
+    /// Some services, such as another VPN's, take no proxy; one that does is enough.
     pub fn point_at_us(&self) -> Result<()> {
+        let (mut pointed, mut failed) = (false, Ok(()));
         for name in services(&networksetup(&["-listallnetworkservices"])?) {
-            let (http, socks) = (HTTP_PORT.to_string(), SOCKS_PORT.to_string());
-            for (kind, port) in KINDS.iter().zip([&http, &http, &socks]) {
-                networksetup(&[&format!("-set{kind}"), &name, HOST, port])?;
+            match point(&name) {
+                Ok(()) => pointed = true,
+                Err(err) => failed = Err(err),
             }
-            networksetup(&["-setautoproxystate", &name, "off"])?;
-            let mut arguments = vec!["-setproxybypassdomains", &name];
-            arguments.extend(DIRECT);
-            networksetup(&arguments)?;
         }
-        Ok(())
+        if pointed { Ok(()) } else { failed }
     }
 
-    /// A service that was not there before gets its proxies off.
     pub fn restore(&self, saved: &Saved) -> Result<()> {
         let mut failed = None;
         for name in services(&networksetup(&["-listallnetworkservices"])?) {
             let before = saved.services.iter().find(|s| s.name == name);
+            // One that appeared meanwhile never pointed at us, unless a crashed version left it so.
+            if before.is_none() && !points_at_us(&name) {
+                continue;
+            }
             // One service that refuses must not leave the others pointing at a closed port.
             if let Err(err) = restore(&name, &before.cloned().unwrap_or_default()) {
                 failed = Some(err);
@@ -148,6 +134,40 @@ impl SystemProxy {
         }
         failed.map_or(Ok(()), Err)
     }
+}
+
+fn read(name: String) -> Result<Service> {
+    let ask = |option: &str| networksetup(&[&format!("-get{option}"), &name]);
+    let mut proxies = Vec::new();
+    for kind in KINDS {
+        let found = proxy(&ask(kind)?);
+        proxies.push(if found.ours() { Proxy::default() } else { found });
+    }
+    let script = ask("autoproxyurl")?;
+    let script = (field(&script, "Enabled") == "Yes").then(|| field(&script, "URL").to_string());
+    let direct = direct(&ask("proxybypassdomains")?);
+    Ok(Service {
+        proxies,
+        script,
+        direct,
+        name,
+    })
+}
+
+fn points_at_us(name: &str) -> bool {
+    let ours = |kind: &&str| networksetup(&[&format!("-get{kind}"), name]).is_ok_and(|a| proxy(&a).ours());
+    KINDS.iter().any(ours)
+}
+
+fn point(name: &str) -> Result<()> {
+    let (http, socks) = (HTTP_PORT.to_string(), SOCKS_PORT.to_string());
+    for (kind, port) in KINDS.iter().zip([&http, &http, &socks]) {
+        networksetup(&[&format!("-set{kind}"), name, HOST, port])?;
+    }
+    networksetup(&["-setautoproxystate", name, "off"])?;
+    let mut arguments = vec!["-setproxybypassdomains", name];
+    arguments.extend(DIRECT);
+    networksetup(&arguments).map(drop)
 }
 
 fn restore(name: &str, before: &Service) -> Result<()> {
@@ -179,7 +199,7 @@ mod tests {
     fn reads_the_answers_of_networksetup() {
         let list =
             "An asterisk (*) denotes that a network service is disabled.\nWi-Fi\n*Bluetooth PAN\nUSB 10/100 LAN\n";
-        assert_eq!(services(list), ["Wi-Fi", "USB 10/100 LAN"]);
+        assert_eq!(services(list), ["Wi-Fi", "Bluetooth PAN", "USB 10/100 LAN"]);
         let on = proxy("Enabled: Yes\nServer: proxy.corp.example\nPort: 3128\nAuthenticated Proxy Enabled: 0");
         assert_eq!((on.on, on.host.as_str(), on.port), (true, "proxy.corp.example", 3128));
         assert_eq!(proxy("Enabled: No\nServer: \nPort: 0"), Proxy::default());

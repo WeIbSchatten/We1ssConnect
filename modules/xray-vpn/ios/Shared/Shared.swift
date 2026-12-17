@@ -7,6 +7,9 @@ enum Shared {
   static let group =
     Bundle.main.object(forInfoDictionaryKey: "We1ssAppGroup") as? String ?? "group.com.we1bschatten.we1ssconnect"
 
+  /// Without the group the app and the extension cannot see each other's files.
+  static let hasGroup = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) != nil
+
   static let folder: URL = {
     let files = FileManager.default
     let folder =
@@ -46,6 +49,11 @@ enum Shared {
     }
     // On-demand connections start before the first unlock after a reboot is over.
     try? data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    // The keys of servers stay on this device.
+    var kept = URLResourceValues()
+    kept.isExcludedFromBackup = true
+    var file = file
+    try? file.setResourceValues(kept)
   }
 
   // MARK: the log
