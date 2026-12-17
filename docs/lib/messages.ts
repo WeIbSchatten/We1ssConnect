@@ -2,7 +2,7 @@ import type { Locale } from './i18n';
 
 // Strings of the React-rendered chrome (home page, navbar); the docs themselves are MDX.
 const en = {
-  tagline: 'A VPN client for Android, Windows, Linux and OpenWrt routers, made for the We1ssBoard panel',
+  tagline: 'A VPN client for Android, Windows, macOS, Linux and OpenWrt routers, made for the We1ssBoard panel',
   documentation: 'Documentation',
   panelDocs: 'We1ssBoard docs',
   download: 'Download',
@@ -12,7 +12,7 @@ const en = {
   copy: 'Copy',
   copied: 'Copied',
   features: [
-    ['Every device', 'Android, Windows, Linux and OpenWrt routers with the same servers, balancer and look.'],
+    ['Every device', 'Android, Windows, macOS, Linux and OpenWrt routers with the same servers, balancer and look.'],
     ['Auto by delay', 'Picks the fastest server, steps around one that stops answering; pinning needs no reconnect.'],
     ['Routing', 'Per app on the phone; by lists, per device and through VPN interfaces on the router.'],
     ['We1ssBoard subscriptions', 'Traffic and expiry from the panel, auto-update, share links and QR codes.'],
@@ -22,7 +22,7 @@ const en = {
 };
 
 const ru: typeof en = {
-  tagline: 'VPN-клиент для Android, Windows, Linux и роутеров OpenWrt, сделанный для панели We1ssBoard',
+  tagline: 'VPN-клиент для Android, Windows, macOS, Linux и роутеров OpenWrt, сделанный для панели We1ssBoard',
   documentation: 'Документация',
   panelDocs: 'Документация We1ssBoard',
   download: 'Скачать',
@@ -32,7 +32,7 @@ const ru: typeof en = {
   copy: 'Скопировать',
   copied: 'Скопировано',
   features: [
-    ['Все устройства', 'Android, Windows, Linux и роутеры OpenWrt с одними серверами, балансировщиком и оформлением.'],
+    ['Все устройства', 'Android, Windows, macOS, Linux и роутеры OpenWrt с одними серверами, балансировщиком и оформлением.'],
     ['Авто по задержке', 'Выбирает самый быстрый сервер и обходит упавший; закрепление сервера без переподключения.'],
     ['Маршрутизация', 'По приложениям на телефоне; по спискам, по устройствам и через VPN-интерфейсы на роутере.'],
     ['Подписки We1ssBoard', 'Трафик и срок из панели, автообновление, ссылки на ключи и QR-коды.'],

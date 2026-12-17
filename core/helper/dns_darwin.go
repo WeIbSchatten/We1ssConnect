@@ -7,6 +7,7 @@ import (
 	"io"
 	"os/exec"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -16,6 +17,11 @@ const dnsKey = "State:/Network/Service/We1ssConnect/DNS"
 // and a resolver in the local network, such as a router, would be asked past the tunnel. The entry
 // lives as long as the scutil that made it, so it goes away even when this process is killed.
 func takeSystemDNS(server string) (func(), error) {
+	// Xray opens the tunnel without close-on-exec: the child would hold it open and keep the next
+	// connection from using its name.
+	for fd := 3; fd < 1024; fd++ {
+		syscall.CloseOnExec(fd)
+	}
 	cmd := exec.Command("/usr/sbin/scutil")
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out

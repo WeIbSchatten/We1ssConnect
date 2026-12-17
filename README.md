@@ -2,7 +2,7 @@
 
 <h1 align="center">We1ssConnect</h1>
 
-<p align="center">VPN-клиент для Android, Windows, Linux и роутеров OpenWrt · VPN client for Android, Windows, Linux and OpenWrt routers</p>
+<p align="center">VPN-клиент для Android, Windows, macOS, Linux и роутеров OpenWrt · VPN client for Android, Windows, macOS, Linux and OpenWrt routers</p>
 
 <p align="center">
   <a href="https://github.com/WeIbSchatten/We1ssConnect/releases/latest">Скачать / Download</a> ·
@@ -21,9 +21,9 @@
 - Плитка в шторке, автообновление подписок, обновление приложения из него самого.
 - Тёмная, светлая и AMOLED-темы, русский и английский язык.
 
-## Linux
+## macOS · Linux
 
-Ubuntu 22.04+, Mint 21+, Debian 12+, Fedora, Arch, openSUSE · установка и обновление, без `sudo` · install and update, without `sudo`:
+macOS 13+, Ubuntu 22.04+, Mint 21+, Debian 12+, Fedora, Arch, openSUSE · установка и обновление, без `sudo` · install and update, without `sudo`:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/WeIbSchatten/We1ssConnect/main/install.sh | sh

@@ -1,5 +1,5 @@
 ---
-title: "Windows and Linux"
+title: "Windows, macOS and Linux"
 description: "The desktop version has the same screens as the phone: servers, subscriptions, auto select, routing, ping and updates. The one difference is that it turns on the system proxy…"
 ---
 
@@ -12,6 +12,7 @@ VPN tunnel.
 | File | For |
 | --- | --- |
 | `we1ssconnect-desktop-<version>-windows-amd64-setup.exe` | installer for Windows 10 and 11 (64-bit) |
+| `we1ssconnect-desktop-<version>-macos-universal.dmg` | the app for macOS 13 and newer, Intel and Apple |
 | `we1ssconnect-desktop-<version>-linux-amd64` | the Linux program (64-bit) |
 
 ## Windows
@@ -20,6 +21,27 @@ VPN tunnel.
    **More info → Run anyway** (the installer has no paid signature yet).
 2. WebView2 is needed. Windows 11 has it; on Windows 10 the installer downloads it.
 3. Start We1ssConnect from the Start menu.
+
+## macOS
+
+One command in the Terminal, without `sudo`. It also updates the app:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/WeIbSchatten/We1ssConnect/main/install.sh | sh
+```
+
+The app appears in Applications. If you are not an administrator of this Mac, it goes to Applications
+in your home folder.
+
+By hand: open the `.dmg` from the release and drag We1ssConnect to Applications. The app has no paid
+Apple signature, so macOS does not open a file downloaded with a browser at first. Press **System
+Settings → Privacy & Security → Open Anyway**. With the command this step is not needed.
+
+To remove it and keep servers and settings:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/WeIbSchatten/We1ssConnect/main/install.sh | sh -s -- --uninstall
+```
 
 ## Linux
 
@@ -46,7 +68,7 @@ By hand: download the file from the release, install the same libraries, then `c
 Without AppIndicator the app works, but has no tray icon, and closing the window quits it. GNOME
 needs the AppIndicator extension for the icon; Ubuntu has it on.
 
-The system proxy is set on GNOME (via `gsettings`) and KDE (via `kwriteconfig`). Elsewhere, set
+On Linux the system proxy is set on GNOME (via `gsettings`) and KDE (via `kwriteconfig`). Elsewhere, set
 the proxy in the program or browser by hand.
 
 ## How the connection works
@@ -75,6 +97,8 @@ that use the system proxy. Routing rules work the same way. The
 The adapter and routes need administrator rights:
 
 - **Windows:** a UAC prompt appears on every connect. The Wintun driver is installed with the app.
+- **macOS:** the administrator password is asked on each connect. While connected, the system's DNS
+  goes into the tunnel.
 - **Linux:** `pkexec` (polkit) asks for your password on connect. Without `pkexec` VPN mode is not
   available. DNS goes through the tunnel when systemd-resolved manages DNS; otherwise the app warns
   that DNS queries may go outside the VPN.

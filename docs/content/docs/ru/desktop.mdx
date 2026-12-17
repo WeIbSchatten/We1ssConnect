@@ -1,5 +1,5 @@
 ---
-title: "Windows и Linux"
+title: "Windows, macOS и Linux"
 description: "Настольная версия использует те же экраны, что и телефон: серверы, подписки, автовыбор, маршрутизацию, пинг и обновления. Отличие одно: вместо VPN-туннеля она включает системный…"
 ---
 
@@ -11,6 +11,7 @@ description: "Настольная версия использует те же �
 | Файл | Для чего |
 | --- | --- |
 | `we1ssconnect-desktop-<версия>-windows-amd64-setup.exe` | установщик для Windows 10 и 11 (64 бит) |
+| `we1ssconnect-desktop-<версия>-macos-universal.dmg` | приложение для macOS 13 и новее, Intel и Apple |
 | `we1ssconnect-desktop-<версия>-linux-amd64` | программа для Linux (64 бит) |
 
 ## Windows
@@ -19,6 +20,28 @@ description: "Настольная версия использует те же �
    **Подробнее → Выполнить в любом случае** (у установщика пока нет платной подписи).
 2. Нужен WebView2. В Windows 11 он уже есть, в Windows 10 установщик скачает его сам.
 3. Запустите We1ssConnect из меню «Пуск».
+
+## macOS
+
+Одна команда в Терминале, без `sudo`. Она же обновляет приложение:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/WeIbSchatten/We1ssConnect/main/install.sh | sh
+```
+
+Приложение появится в папке «Программы». Если вы не администратор этого Mac, оно встанет в
+«Программы» вашей домашней папки.
+
+Можно и вручную: откройте `.dmg` из релиза и перетащите We1ssConnect в «Программы». У приложения нет
+платной подписи Apple, поэтому файл, скачанный браузером, macOS не откроет с первого раза. Нажмите
+**Системные настройки → Конфиденциальность и безопасность → Всё равно открыть**. При установке
+командой этот шаг не нужен.
+
+Удалить, сохранив серверы и настройки:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/WeIbSchatten/We1ssConnect/main/install.sh | sh -s -- --uninstall
+```
 
 ## Linux
 
@@ -45,7 +68,7 @@ curl -fsSL https://raw.githubusercontent.com/WeIbSchatten/We1ssConnect/main/inst
 Без AppIndicator приложение работает, но значка в трее нет, и закрытие окна завершает его. В GNOME
 для значка нужно расширение AppIndicator; в Ubuntu оно уже включено.
 
-Системный прокси включается в GNOME (через `gsettings`) и KDE (через `kwriteconfig`).
+Системный прокси в Linux включается в GNOME (через `gsettings`) и KDE (через `kwriteconfig`).
 В других окружениях укажите прокси в программе или браузере вручную.
 
 ## Как работает подключение
@@ -75,6 +98,8 @@ curl -fsSL https://raw.githubusercontent.com/WeIbSchatten/We1ssConnect/main/inst
 
 - **Windows:** при каждом подключении появится запрос UAC. Драйвер Wintun ставится вместе
   с приложением.
+- **macOS:** при каждом подключении появится запрос пароля администратора. На время подключения
+  DNS системы направляется в туннель.
 - **Linux:** при подключении `pkexec` (polkit) спросит пароль. Без `pkexec` режим VPN недоступен.
   DNS через туннель работает, когда DNS в системе управляет systemd-resolved; иначе приложение
   предупредит, что DNS-запросы могут идти мимо VPN.
@@ -91,5 +116,6 @@ curl -fsSL https://raw.githubusercontent.com/WeIbSchatten/We1ssConnect/main/inst
 ## Обновление
 
 Как и на телефоне: карточка «Доступна версия…» на главном экране и в настройках. В Windows
-приложение скачает и запустит новый установщик, в Linux заменит свой файл новым и перезапустится.
-Настройки хранятся отдельно (`%APPDATA%\We1ssConnect` или `~/.config/We1ssConnect`) и сохраняются.
+приложение скачает и запустит новый установщик, в macOS и Linux заменит себя новым и перезапустится.
+Настройки хранятся отдельно (`%APPDATA%\We1ssConnect`, `~/Library/Application Support/We1ssConnect` или
+`~/.config/We1ssConnect`) и сохраняются.
