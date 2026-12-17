@@ -515,6 +515,9 @@ jobs:
           xcrun simctl install "$device" "$app"
           bundle=com.we1bschatten.we1ssconnect
           mkdir -p screen
+          # Otherwise iOS asks "Open in We1ssConnect?" over the screens.
+          xcrun simctl spawn "$device" defaults write com.apple.launchservices.schemeapproval \
+            "com.apple.CoreSimulator.CoreSimulatorBridge-->we1ssconnect" "$bundle"
           xcrun simctl launch "$device" "$bundle"
           sleep 20
           xcrun simctl io "$device" screenshot screen/ios-home.png
@@ -524,6 +527,7 @@ jobs:
           xcrun simctl openurl "$device" "we1ssconnect://add?url=vless%3A%2F%2Fce8d33df-3a64-4f10-8f9b-91c3a8e0c005%40203.0.113.7%3A443%23Test"
           sleep 6
           xcrun simctl io "$device" screenshot screen/ios-add.png
+          if cmp screen/ios-settings.png screen/ios-add.png; then echo "::error::the links did not open"; exit 1; fi
           xcrun simctl spawn "$device" launchctl list | grep "$bundle"
           data="$(xcrun simctl get_app_container "$device" "$bundle" data)"
           log="$(find "$data" "$(dirname "$data")/../Shared" -name log.txt 2> /dev/null | head -1)"

@@ -17,7 +17,8 @@ import time
 import urllib.request
 
 CORE, XRAY = sys.argv[1:3]
-ID = "ce8d33df-3a64-4f10-8f9b-91c3a8e0c005"
+# Xray refuses VLESS without TLS to a public name, so the test server speaks Shadowsocks.
+LOGIN = {"method": "aes-256-gcm", "password": "for this test only"}
 DNS = "172.19.0.1"
 MAC = sys.platform == "darwin"
 # A public name of this very machine: resolving it must not need the tunnel it is for.
@@ -76,8 +77,8 @@ else:
     interface = out("ip", "route", "show", "default").split(" dev ")[1].split()[0]
 server = {
     "log": {"access": str(log), "loglevel": "warning"},
-    "inbounds": [{"listen": "127.0.0.1", "port": 10443, "protocol": "vless",
-                  "settings": {"clients": [{"id": ID}], "decryption": "none"}}],
+    "inbounds": [{"listen": "127.0.0.1", "port": 10443, "protocol": "shadowsocks",
+                  "settings": {**LOGIN, "network": "tcp,udp"}}],
     # The server runs on this machine, so its own traffic must stay out of the tunnel.
     "outbounds": [{"protocol": "freedom", "streamSettings": {"sockopt": {"interface": interface}}}],
 }
@@ -91,9 +92,7 @@ config = {
     "inbounds": made["inbounds"],
     "dns": {"servers": ["9.9.9.9"], "queryStrategy": "UseIPv4"},
     "outbounds": [
-        {"tag": "s-a", "protocol": "vless",
-         "settings": {"address": SERVER, "port": 10443, "id": ID, "encryption": "none"},
-         "streamSettings": {"network": "raw", "security": "none"}},
+        {"tag": "s-a", "protocol": "shadowsocks", "settings": {"address": SERVER, "port": 10443, **LOGIN}},
         {"tag": "dns-out", "protocol": "dns"},
     ],
     "observatory": made["observatory"],
