@@ -2,7 +2,7 @@ import { DocsBody, DocsDescription, DocsPage, DocsTitle } from 'fumadocs-ui/layo
 import defaultMdxComponents from 'fumadocs-ui/mdx';
 import { Card, Cards } from 'fumadocs-ui/components/card';
 import { Tab, Tabs } from 'fumadocs-ui/components/tabs';
-import { Monitor, Router, Smartphone } from 'lucide-react';
+import { Monitor, Router, Smartphone, TabletSmartphone } from 'lucide-react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import type { ComponentProps } from 'react';
@@ -41,6 +41,7 @@ export default async function Page({ params }: Params) {
             Tab,
             Tabs,
             Smartphone,
+            TabletSmartphone,
             Monitor,
             Router,
           }}

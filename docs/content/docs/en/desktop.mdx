@@ -31,7 +31,8 @@ curl -fsSL https://raw.githubusercontent.com/WeIbSchatten/We1ssConnect/main/inst
 ```
 
 The app appears in Applications. If you are not an administrator of this Mac, it goes to Applications
-in your home folder.
+in your home folder. macOS may let only an administrator change the system proxy; if connecting in
+Proxy mode fails, pick [VPN mode](#vpn-mode) and enter an administrator's password.
 
 By hand: open the `.dmg` from the release and drag We1ssConnect to Applications. The app has no paid
 Apple signature, so macOS does not open a file downloaded with a browser at first. Press **System
@@ -115,5 +116,6 @@ and ends when you disconnect.
 ## Updating
 
 As on the phone: an "Update available" card on the home screen and in settings. On Windows the
-app downloads and starts the new installer; on Linux it replaces its own file and restarts.
-Settings live separately (`%APPDATA%\We1ssConnect` or `~/.config/We1ssConnect`) and are kept.
+app downloads and starts the new installer; on macOS and Linux it replaces itself and restarts.
+Settings live separately (`%APPDATA%\We1ssConnect`, `~/Library/Application Support/We1ssConnect` or
+`~/.config/We1ssConnect`) and are kept.

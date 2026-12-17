@@ -1,0 +1,48 @@
+---
+title: "iPhone и iPad"
+description: "Сборка для iOS 16.4 и новее, которую нужно подписать своим аккаунтом Apple."
+icon: TabletSmartphone
+---
+
+<Callout type="warn">
+  Это первая сборка. Экраны проверены в симуляторе, а сам VPN на настоящем iPhone мы не запускали:
+  симулятор его не умеет.
+</Callout>
+
+В App Store приложения нет. Чтобы поставить его, нужен **платный** аккаунт Apple Developer: VPN на
+iOS работает через разрешение Network Extension, а бесплатный Apple ID его не даёт. Поэтому
+программы для установки с бесплатным Apple ID не подойдут.
+
+## Собрать и поставить из Xcode
+
+Так надёжнее всего: Xcode сам создаст нужные профили. Нужны Mac с Xcode, Node.js, Go, Rust и
+CocoaPods.
+
+```bash
+git clone https://github.com/WeIbSchatten/We1ssConnect && cd We1ssConnect
+npm ci
+scripts/build-ios-libs.sh
+npx expo prebuild --platform ios --no-install
+ruby scripts/ios-add-tunnel.rb
+(cd ios && pod install)
+open ios/We1ssConnect.xcworkspace
+```
+
+В Xcode выберите свою команду (Signing & Capabilities) у **обеих** целей, `We1ssConnect` и `Tunnel`,
+и нажмите Run. Идентификаторы приложения и группы в Apple уникальны: замените
+`com.we1bschatten.we1ssconnect` и `group.com.we1bschatten.we1ssconnect` на свои в `app.json` до
+команды `prebuild`.
+
+## Подписать файл из релиза
+
+`we1ssconnect-ios-<версия>-unsigned.ipa` нужно подписать своим сертификатом вместе с вложенным
+расширением. Обоим нужны:
+
+- разрешение Network Extensions → Packet Tunnel;
+- одна и та же группа App Groups. Её имя впишите и в ключ `We1ssAppGroup` в `Info.plist`
+  приложения и расширения. Если группы нет, приложение скажет об этом при подключении.
+
+## Что отличается от Android
+
+- Нет маршрутизации по приложениям и плитки: iOS этого не позволяет.
+- Приложение не обновляет себя само, новую версию нужно поставить тем же способом.

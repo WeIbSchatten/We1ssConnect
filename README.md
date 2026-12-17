@@ -29,6 +29,8 @@ macOS 13+, Ubuntu 22.04+, Mint 21+, Debian 12+, Fedora, Arch, openSUSE · уст
 curl -fsSL https://raw.githubusercontent.com/WeIbSchatten/We1ssConnect/main/install.sh | sh
 ```
 
+iPhone, iPad: [нужен свой платный аккаунт Apple](https://weibschatten.github.io/We1ssConnect/ru/docs/ios/) · [you need your own paid Apple account](https://weibschatten.github.io/We1ssConnect/docs/ios/).
+
 ## Роутеры OpenWrt
 
 Клиент для OpenWrt 24.10 и 25.12 на sing-box из фида: подписки We1ssBoard и ключи, балансировщик
@@ -69,6 +71,9 @@ cd android && ./gradlew assembleRelease
 npm run desktop:web
 (cd core && go build -o ../rust/target/release/ ./cmd/we1ssconnect-core)
 (cd rust && cargo build --release)      # rust/target/release/we1ssconnect
+
+# macOS (Go, Rust with both Apple targets, Xcode command line tools)
+scripts/build-macos.sh 1.14.1           # dist/we1ssconnect-desktop-1.14.1-macos-universal.dmg
 ```
 
 Подробности: [для разработчиков](https://weibschatten.github.io/We1ssConnect/ru/docs/help/develop/) ·

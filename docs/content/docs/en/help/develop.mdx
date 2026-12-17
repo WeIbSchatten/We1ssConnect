@@ -72,12 +72,14 @@ npx tsc --noEmit && npx expo lint && npx jest --ci
 (cd rust && cargo clippy --all-targets && WE1SSCONNECT_CORE=$PWD/core-bin/we1ssconnect-core cargo test)
 ```
 
-Building for Windows and Linux is in the [README](https://github.com/WeIbSchatten/We1ssConnect#сборка--building).
+Building for Windows, macOS and Linux is in the [README](https://github.com/WeIbSchatten/We1ssConnect#сборка--building), for the iPhone on [its page](../ios.mdx).
 
 ## CI and releases
 
 `.github/workflows/android.yml` checks the code, builds the APKs (arm64-v8a, armeabi-v7a, and
-x86_64 for the emulator) and launches the app on an API 34 emulator.
+x86_64 for the emulator) and launches the app on an API 34 emulator. It also builds for Windows, macOS,
+Linux and iOS, and checks the VPN on real macOS and Linux and the one-command install. The `only`
+input runs a single platform.
 
 To release, use **Actions → Android → Run workflow** with a version. The workflow stamps the
 version and `versionCode`, signs the APKs with the `ANDROID_KEYSTORE_B64` and
