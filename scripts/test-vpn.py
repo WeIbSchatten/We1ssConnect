@@ -142,7 +142,7 @@ def clean():
     return DNS not in dns() and made["inbounds"][0]["settings"]["name"] not in routes()
 
 
-signal.alarm(240)
+signal.alarm(300)
 try:
     expect(not probe(7000), "without the VPN the server sees nothing")
     helper = launch(18931)
@@ -159,11 +159,16 @@ try:
     forget_names()
     start(18931, config)
     expect(until(lambda: probe(7002)), "a reconnect keeps working, and finds the server by its name again")
-    block = {"inbounds": config["inbounds"], "outbounds": [{"tag": "block", "protocol": "blackhole"}]}
+    # The app's own config for a blocked internet.
+    block = json.loads((root / "rust/fixtures/desktop-blocked.json").read_text()) | {"inbounds": config["inbounds"]}
+    del block["env"]
     start(18931, block)
     expect(not probe(7003), "the kill switch lets nothing to the server")
     page = out("curl", "-sS", "--max-time", "5", "-o", "/dev/null", "-w", "%{http_code}", "https://1.1.1.1")
     expect(page == "000", "the kill switch lets nothing around the tunnel")
+    forget_names()
+    page = out("curl", "-sS", "--max-time", "8", "-o", "/dev/null", "-w", "%{http_code} %{errormsg}", "https://example.com")
+    expect("esolv" in page, f"and no names ({page})")
     start(18931, config)
     expect(until(lambda: probe(7004)), "the connection comes back after the kill switch")
     post(18931, "/stop", {})

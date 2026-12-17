@@ -11,6 +11,7 @@ The full history with details is in the documentation:
 - Linux: installs with one command on Ubuntu, Mint, Debian, Fedora, Arch, openSUSE and systems based on them; the same command updates and removes it.
 - Linux: the program now runs on Ubuntu 22.04, Debian 12 and Mint 21; 1.14.0 asks for a newer system and does not start there.
 - macOS and Linux, VPN mode: when a server's address is a name and not numbers, the connection can no longer end up without internet because that name was looked up through the tunnel itself.
+- Linux, VPN mode: the kill switch blocks the internet also when the connection fails from the very start; before, it did not work in that case.
 - Linux: when the system ends the app, your proxy settings come back; after an update the new version opens by itself.
 
 ## 1.14.0

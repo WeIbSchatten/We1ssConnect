@@ -10,7 +10,7 @@ import (
 
 // The files are what the desktop app makes; rust/engine/tests/desktop.rs keeps them current.
 func TestXrayAcceptsTheDesktopConfigs(t *testing.T) {
-	for _, name := range []string{"proxy", "windows", "linux", "macos"} {
+	for _, name := range []string{"proxy", "windows", "linux", "macos", "blocked"} {
 		raw, err := os.ReadFile("../../rust/fixtures/desktop-" + name + ".json")
 		if err != nil {
 			t.Fatal(err)

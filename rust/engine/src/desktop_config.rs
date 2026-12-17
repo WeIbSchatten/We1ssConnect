@@ -82,11 +82,15 @@ fn tun_settings(os: Os, ipv6: bool) -> Value {
 }
 
 /// Keeps a VPN config's TUN, and with it the routes, while every packet is dropped: the kill
-/// switch holds the line when the real config cannot start.
+/// switch holds the line when the real config cannot start. Names are asked into the void too: Xray
+/// takes over the system's DNS on Linux only when port 53 leads to a DNS outbound, and without that
+/// it would not start at all.
 pub fn blackhole_config(vpn: &Value) -> Value {
     json!({
         "inbounds": vpn["inbounds"],
-        "outbounds": [{"tag": "block", "protocol": "blackhole"}],
+        "dns": {"servers": ["1.1.1.1"]},
+        "outbounds": [{"tag": "block", "protocol": "blackhole"}, {"tag": "dns-out", "protocol": "dns"}],
+        "routing": {"rules": [{"type": "field", "inboundTag": ["tun-in"], "port": "53", "outboundTag": "dns-out"}]},
         "env": vpn["env"],
     })
 }
