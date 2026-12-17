@@ -17,8 +17,9 @@ import time
 import urllib.request
 
 CORE, XRAY = sys.argv[1:3]
-# Xray refuses VLESS without TLS to a public name, so the test server speaks Shadowsocks.
-LOGIN = {"method": "aes-256-gcm", "password": "for this test only"}
+# Xray refuses VLESS without TLS to a public name, and Shadowsocks sends UDP from the network card,
+# which does not reach this machine itself. VMess does neither.
+LOGIN = {"id": "ce8d33df-3a64-4f10-8f9b-91c3a8e0c005"}
 DNS = "172.19.0.1"
 MAC = sys.platform == "darwin"
 # A public name of this very machine: resolving it must not need the tunnel it is for.
@@ -77,8 +78,8 @@ else:
     interface = out("ip", "route", "show", "default").split(" dev ")[1].split()[0]
 server = {
     "log": {"access": str(log), "loglevel": "warning"},
-    "inbounds": [{"listen": "127.0.0.1", "port": 10443, "protocol": "shadowsocks",
-                  "settings": {**LOGIN, "network": "tcp,udp"}}],
+    "inbounds": [{"listen": "127.0.0.1", "port": 10443, "protocol": "vmess",
+                  "settings": {"clients": [LOGIN]}}],
     # The server runs on this machine, so its own traffic must stay out of the tunnel.
     "outbounds": [{"protocol": "freedom", "streamSettings": {"sockopt": {"interface": interface}}}],
 }
@@ -92,7 +93,8 @@ config = {
     "inbounds": made["inbounds"],
     "dns": {"servers": ["9.9.9.9"], "queryStrategy": "UseIPv4"},
     "outbounds": [
-        {"tag": "s-a", "protocol": "shadowsocks", "settings": {"address": SERVER, "port": 10443, **LOGIN}},
+        {"tag": "s-a", "protocol": "vmess",
+         "settings": {"address": SERVER, "port": 10443, **LOGIN, "security": "auto"}},
         {"tag": "dns-out", "protocol": "dns"},
     ],
     "observatory": made["observatory"],
