@@ -24,25 +24,73 @@ tunnel can be picked in the settings ([VPN mode](#vpn-mode)).
 
 ## macOS
 
-One command in the Terminal, without `sudo`. It also updates the app:
+Install the app with a command in the Terminal or by hand from the `.dmg` file. The command is
+simpler: macOS starts the app right after it, without the steps under [First launch](#first-launch).
+
+### With a command
+
+Open **Terminal** (Applications → Utilities) and run the command. No `sudo` is needed. The same
+command updates the app:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/WeIbSchatten/We1ssConnect/main/install.sh | sh
 ```
 
-The app appears in Applications. If you are not an administrator of this Mac, it goes to Applications
-in your home folder. macOS may let only an administrator change the system proxy; if connecting in
-Proxy mode fails, pick [VPN mode](#vpn-mode) and enter an administrator's password.
+The app appears in Applications and starts by itself. If you are not an administrator of this Mac, it
+goes to Applications in your home folder.
 
-By hand: open the `.dmg` from the release and drag We1ssConnect to Applications. The app has no paid
-Apple signature, so macOS does not open a file downloaded with a browser at first. Press **System
-Settings → Privacy & Security → Open Anyway**. With the command this step is not needed.
+### By hand, from the .dmg file
 
-To remove it and keep servers and settings:
+1. Download `we1ssconnect-desktop-<version>-macos-universal.dmg` from the
+   [release page](https://github.com/WeIbSchatten/We1ssConnect/releases/latest).
+2. Open the downloaded file. A window with the We1ssConnect icon and the Applications folder opens.
+3. Drag the We1ssConnect icon onto the Applications folder and wait for the copy to finish.
+4. Close the window and eject the We1ssConnect disk: in Finder, click ⏏ next to it in the sidebar.
+   You can then delete the `.dmg` file.
+5. Open We1ssConnect from Applications or Launchpad. The first time, macOS does not start it; see
+   below what to do.
+
+### First launch
+
+The app has no paid Apple signature yet, so macOS does not open it when it was downloaded with a
+browser (see Apple's [Safely open apps on your Mac](https://support.apple.com/en-us/102445)). Allow
+it once:
+
+1. When macOS says it cannot verify the app, click **Done**.
+2. Open the **Apple menu → System Settings**.
+3. Go to **Privacy & Security**.
+4. Scroll down to the **Security** section.
+5. Next to the message about We1ssConnect, click **Open Anyway**.
+6. Confirm in the window that appears and enter your Mac password if macOS asks for it.
+
+After that the app opens as usual. Updates from inside the app or with the command do not need these
+steps again.
+
+The We1ssConnect icon appears in the menu bar at the top of the screen. Clicking it opens the window;
+right-clicking opens the menu: "Connect / disconnect" and "Quit". Closing the window only hides the
+app; the connection stays.
+
+macOS may let only an administrator change the system proxy; if connecting in Proxy mode fails, pick
+[VPN mode](#vpn-mode) and enter an administrator's password.
+
+### Uninstalling
+
+With a command in the Terminal:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/WeIbSchatten/We1ssConnect/main/install.sh | sh -s -- --uninstall
 ```
+
+Or by hand:
+
+1. Disconnect and quit the app: right-click the menu bar icon → **Quit**. This way the app puts
+   your previous proxy settings back.
+2. Open Applications in Finder and drag We1ssConnect to the Trash.
+3. Empty the Trash.
+
+Either way, servers, subscriptions and settings stay in `~/Library/Application Support/We1ssConnect`,
+and come back if you install the app again. To delete them too, in Finder choose **Go → Go to Folder**,
+paste `~/Library/Application Support` and drag the We1ssConnect folder to the Trash.
 
 ## Linux
 
