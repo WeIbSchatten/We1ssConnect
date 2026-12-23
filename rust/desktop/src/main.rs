@@ -6,6 +6,7 @@ mod app;
 mod computer;
 mod proxy;
 mod system;
+mod tray;
 mod window;
 
 use std::error::Error;
@@ -54,9 +55,7 @@ fn setup(handle: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
     let app = Arc::new(App::new(desktop, store, geo_dir, env!("CARGO_PKG_VERSION"))?);
     forward_changes(handle, &app);
     window::open(handle, &app)?;
-    app.platform
-        .in_tray
-        .store(window::tray(handle, &app), Ordering::Relaxed);
+    app.platform.in_tray.store(tray::add(handle, &app), Ordering::Relaxed);
     handle.manage(app);
     #[cfg(unix)]
     quit_when_told(handle.clone());

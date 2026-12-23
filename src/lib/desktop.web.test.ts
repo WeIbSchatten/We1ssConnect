@@ -1,7 +1,9 @@
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 
 import { loginToPortal, verifyLogin } from './account';
 import { portalErrorText, refreshErrorText, vpnErrorText } from './errors';
+import './live';
 import { toError } from './native';
 import { getState, hasServers, saved, selectServer, updateSettings } from './store';
 import { refreshAll } from './subscription';
@@ -14,6 +16,8 @@ jest.mock('@tauri-apps/api/event', () => ({ listen: jest.fn(async () => () => un
 jest.mock('@tauri-apps/api/core', () => ({ invoke: jest.fn(() => new Promise(() => undefined)) }));
 
 const native = invoke as unknown as jest.Mock;
+const subscribed = (listen as unknown as jest.Mock).mock.calls as [string, (e: { payload: unknown }) => void][];
+const tell = (event: string, payload: unknown) => subscribed.filter(([name]) => name === event).forEach(([, cb]) => cb({ payload }));
 let answers: Record<string, () => unknown>;
 
 beforeEach(() => {
@@ -61,6 +65,18 @@ test('the chosen server is saved before it is applied to the tunnel', async () =
     { command: 'select_server', args: { id: 'auto' } },
     { command: 'apply_selection', args: {} },
   ]);
+});
+
+test('a server chosen in the tray menu shows its own address, and only while connected', async () => {
+  tell('server', 'fi');
+  expect(calls()).not.toContain('exit_ip');
+  jest.useFakeTimers();
+  tell('status', { state: 'connected', error: null });
+  native.mockClear();
+  tell('server', 'fi');
+  expect(calls()).toContain('exit_ip');
+  tell('status', { state: 'disconnected', error: null });
+  jest.useRealTimers();
 });
 
 test('a company profile without a listed server can still connect', () => {

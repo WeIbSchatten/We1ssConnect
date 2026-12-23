@@ -164,6 +164,10 @@ function sync() {
 subscribeVpnStatus(sync);
 sync();
 
+XrayVpn.onServerChosen?.(() => {
+  if (getVpnStatus().state === 'connected') void lookupIp();
+});
+
 /** Countries as flag emoji: two regional indicator symbols. */
 export function flag(code?: string): string {
   if (!code || code.length !== 2) return '🌐';

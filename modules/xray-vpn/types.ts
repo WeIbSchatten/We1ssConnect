@@ -43,6 +43,8 @@ export interface SystemParts {
   shareLog?(): void;
   /** Desktop: whether VPN mode can run here; reason is an error code when not. */
   vpnModeAvailable?(): Promise<{ ok: boolean; reason: string }>;
+  /** Desktop: the server was changed from the tray menu, and the tunnel has moved to it. */
+  onServerChosen?(cb: () => void): () => void;
   /** Desktop: opens a link (https, tg://) in the system's default app. */
   openUrl?(url: string): Promise<void>;
 }
