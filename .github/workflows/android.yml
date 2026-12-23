@@ -450,11 +450,12 @@ jobs:
           identity="$(security find-identity -v -p codesigning "$keychain" | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -1)"
           [[ -n "$identity" ]] || { security find-identity "$keychain"; echo "::error::no valid Developer ID in the certificate"; exit 1; }
           echo "APPLE_IDENTITY=$identity" >> "$GITHUB_ENV"
+      # Apple's check can take an hour, so only a release and a run for macOS alone wait for it.
       - name: Build the disk image
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_P8: ${{ (env.RELEASE_VERSION != '' || inputs.only == 'macos') && secrets.ASC_KEY_P8 || '' }}
         run: scripts/build-macos.sh "$APP_VERSION"
       - name: Install, open and remove
         run: |
