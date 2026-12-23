@@ -549,7 +549,7 @@ jobs:
     if: ${{ !cancelled() && needs.apple-account.result != 'failure' && !inputs.openwrt_only && contains(fromJSON('["", "all", "ios"]'), inputs.only || 'all') }}
     # Apple takes builds of Xcode 26 until April 2027. GitHub drops a job that waited 15 minutes for
     # a Mac; another kind may be free then.
-    runs-on: ${{ inputs.testflight && (inputs.mac != 'auto' && inputs.mac || 'xcode-27') || 'macos-latest' }}
+    runs-on: ${{ inputs.mac != 'auto' && inputs.mac || (inputs.testflight && 'xcode-27' || 'macos-latest') }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
@@ -595,8 +595,9 @@ jobs:
           gem list -i xcodeproj > /dev/null || sudo gem install xcodeproj cocoapods --no-document
           ruby scripts/ios-add-tunnel.rb
           (cd ios && pod install)
+      # The libraries have no simulator slice for Intel.
       - name: Build for the simulator
-        if: ${{ !inputs.testflight }}
+        if: ${{ !inputs.testflight && runner.arch == 'ARM64' }}
         run: |
           set -o pipefail
           xcodebuild -workspace ios/We1ssConnect.xcworkspace -scheme We1ssConnect -configuration Release \
@@ -604,7 +605,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO > simulator.log 2>&1 \
             || { grep -nE -A6 ': (fatal )?error: |^(ld|error|fatal error): |Undefined symbols|commands failed|BUILD (FAILED|SUCCEEDED)' simulator.log | cut -c1-300 | tail -120; exit 1; }
       - name: Open it in the simulator
-        if: ${{ !inputs.testflight }}
+        if: ${{ !inputs.testflight && runner.arch == 'ARM64' }}
         run: |
           app="$(ls -d build/Build/Products/Release-iphonesimulator/*.app)"
           ls "$app/PlugIns"
