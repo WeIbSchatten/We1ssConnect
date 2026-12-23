@@ -11,8 +11,16 @@ archive="$work/We1ssConnect.xcarchive"
 key="$work/key.p8"
 (umask 077 && printf '%s\n' "$ASC_KEY_P8" > "$key")
 
+# Shows the last line of the log every minute, so a slow build does not look like a stuck one.
 run() {
-  "$@" > "$work/log" 2>&1 && return
+  echo "$(date +%T) $1 $2"
+  "$@" > "$work/log" 2>&1 &
+  local pid=$! seconds=0
+  while kill -0 "$pid" 2> /dev/null; do
+    sleep 5 && seconds=$((seconds + 5))
+    ((seconds % 60)) || echo "$(date +%T) $(wc -l < "$work/log") lines: $(tail -1 "$work/log" | cut -c1-160)"
+  done
+  wait "$pid" && return
   grep -nE -A6 'error:|Undefined symbols|FAILED' "$work/log" | cut -c1-400 | tail -120
   exit 1
 }
