@@ -478,7 +478,8 @@ jobs:
   ios:
     needs: apple-account
     if: ${{ !cancelled() && needs.apple-account.result != 'failure' && !inputs.openwrt_only && contains(fromJSON('["", "all", "ios"]'), inputs.only || 'all') }}
-    runs-on: macos-26
+    # An Intel Mac for TestFlight: GitHub drops a job that waited 15 minutes for an Apple one.
+    runs-on: ${{ inputs.testflight && 'macos-26-intel' || 'macos-latest' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
