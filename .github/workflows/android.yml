@@ -23,10 +23,10 @@ on:
         type: boolean
         default: false
       mac:
-        description: "The Mac for TestFlight: Intel ones are slower, but Apple ones can run out"
+        description: "The Mac for TestFlight: Apple takes builds of Xcode 26 until April 2027; Intel is slow but free"
         type: choice
-        options: [macos-26, macos-26-intel]
-        default: macos-26
+        options: [xcode-27, macos-26, macos-26-intel]
+        default: xcode-27
   pull_request:
   push:
     branches: [main]
