@@ -478,7 +478,7 @@ jobs:
   ios:
     needs: apple-account
     if: ${{ !cancelled() && needs.apple-account.result != 'failure' && !inputs.openwrt_only && contains(fromJSON('["", "all", "ios"]'), inputs.only || 'all') }}
-    runs-on: macos-latest
+    runs-on: macos-26
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
