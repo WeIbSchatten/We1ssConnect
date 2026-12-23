@@ -22,6 +22,8 @@ export interface Snapshot {
   /** The end of this build's file name in a release, such as windows-amd64-setup.exe. */
   platform: string;
   version: string;
+  /** Desktop: the window lies on Liquid Glass, which shows where the page is transparent. */
+  glass?: boolean;
 }
 
 /** What only one of the systems has, besides the commands in Rust. */

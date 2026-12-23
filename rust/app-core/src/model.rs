@@ -156,6 +156,8 @@ pub struct Settings {
     pub ping_mode: PingMode,
     pub kill_switch: bool,
     pub desktop_mode: DesktopMode,
+    /// macOS 26 and newer: the window is Liquid Glass.
+    pub transparency: bool,
     /// Settings a newer version wrote survive a downgrade.
     #[serde(flatten)]
     pub other: Map<String, Value>,
@@ -186,6 +188,7 @@ impl Default for Settings {
             ping_mode: PingMode::default(),
             kill_switch: false,
             desktop_mode: DesktopMode::default(),
+            transparency: true,
             other: Map::new(),
         }
     }

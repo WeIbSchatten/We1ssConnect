@@ -15,10 +15,10 @@ fn servers(f: &Value) -> Vec<Server> {
 
 #[test]
 fn defaults_match_the_typescript_app() {
-    assert_eq!(
-        serde_json::to_value(Settings::default()).unwrap(),
-        fixtures()["defaults"]
-    );
+    let mut expected = fixtures()["defaults"].clone();
+    // Newer than the recording: src/lib/types.ts has the same default.
+    expected["transparency"] = true.into();
+    assert_eq!(serde_json::to_value(Settings::default()).unwrap(), expected);
 }
 
 #[test]

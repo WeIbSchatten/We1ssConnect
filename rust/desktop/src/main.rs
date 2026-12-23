@@ -55,6 +55,8 @@ fn setup(handle: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
     let app = Arc::new(App::new(desktop, store, geo_dir, env!("CARGO_PKG_VERSION"))?);
     forward_changes(handle, &app);
     window::open(handle, &app)?;
+    #[cfg(target_os = "macos")]
+    window::follow_theme(handle, &app);
     app.platform.in_tray.store(tray::add(handle, &app), Ordering::Relaxed);
     handle.manage(app);
     #[cfg(unix)]

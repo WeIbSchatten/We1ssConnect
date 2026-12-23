@@ -2,7 +2,7 @@ import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { reloadAppAsync } from 'expo';
 import { useEffect, useState } from 'react';
-import { AppState, Linking, Platform, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { AppState, Linking, Platform, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import XrayVpn from 'xray-vpn';
 
 import { alert } from '@/components/dialog';
@@ -10,10 +10,11 @@ import { UpdateCard } from '@/components/UpdateCard';
 import { Card, Muted, Row, SectionTitle, Segmented, type IconName } from '@/components/ui';
 import { column } from '@/lib/layout';
 import { updateGeo } from '@/lib/geo';
+import { glass } from '@/lib/glass';
 import { formatDate, lang, t } from '@/lib/i18n';
 import type { StylePreset } from '@/lib/palettes';
 import { saved, updateSettings, useStore } from '@/lib/store';
-import { usePalette } from '@/lib/theme';
+import { FONT, usePalette } from '@/lib/theme';
 import type { DesktopMode, DnsProvider, Language, PingMode, Settings as SettingsType, ThemeMode } from '@/lib/types';
 import { checkForUpdate, useUpdater } from '@/lib/updater';
 import { reconnectIfActive, vpnErrorText } from '@/lib/vpn';
@@ -248,6 +249,20 @@ export default function Settings() {
             { value: 'mono', label: t('styleMono') },
           ]}
         />
+        {glass && (
+          <View style={styles.option}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: p.text, fontSize: 15, fontFamily: FONT.medium }}>{t('transparency')}</Text>
+              <Muted>{settings.theme === 'amoled' ? t('transparencyAmoled') : t('transparencyHint')}</Muted>
+            </View>
+            <Switch
+              value={settings.transparency && settings.theme !== 'amoled'}
+              disabled={settings.theme === 'amoled'}
+              onValueChange={(v) => updateSettings({ transparency: v })}
+              trackColor={{ true: p.accent, false: p.surface2 }}
+            />
+          </View>
+        )}
         <Muted>{t('language')}</Muted>
         <Segmented<Language>
           value={settings.language}
@@ -308,6 +323,7 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: 'rgba(127, 127, 127, 0.25)',
   },
+  option: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   page: { paddingHorizontal: 16, paddingBottom: 16 },
   group: { padding: 0, overflow: 'hidden' },
 });
