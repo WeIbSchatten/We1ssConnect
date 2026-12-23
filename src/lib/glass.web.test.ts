@@ -5,7 +5,7 @@ jest.mock('@tauri-apps/api/event', () => ({ listen: jest.fn(async () => () => un
 jest.mock('@tauri-apps/api/core', () => ({ invoke: jest.fn(() => new Promise(() => undefined)) }));
 
 test('on glass one tint lies under the page, and dialogs stay solid', () => {
-  const { dark } = PALETTES.ocean;
+  const dark = { ...PALETTES.ocean.dark, bg: '#0a0d14', surface: '#121722' };
   const p = onGlass(dark);
   expect(p.bg).toBe('transparent');
   expect(p.surface).toBe('rgba(18, 23, 34, 0.55)');
