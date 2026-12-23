@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Builds dist/we1ssconnect-desktop-<version>-macos-universal.dmg for Intel and Apple processors.
+# With ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_P8 too, Apple checks the result (notarization), and it
+# opens on any Mac without a warning.
 # Runs on macOS with Xcode 26 or newer, Python 3.11 or newer, Go, Rust and the exported screens (npm run desktop:web). APPLE_IDENTITY names a
 # paid signing identity; without it the app gets an ad-hoc signature, which Apple processors need.
 set -euo pipefail
@@ -67,10 +69,38 @@ sign=(codesign --force --sign "${APPLE_IDENTITY:--}")
 "${sign[@]}" "$app"
 codesign --verify --deep --strict "$app"
 
+# Waits for Apple's verdict on an archive or a disk image; a refusal comes with its reasons.
+notarize() {
+  local answer id key="$work/key.p8"
+  (umask 077 && printf '%s\n' "$ASC_KEY_P8" > "$key")
+  local login=(--key "$key" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID")
+  answer="$(xcrun notarytool submit "$1" "${login[@]}" --wait --output-format json)" || true
+  echo "$answer"
+  id="$(jq -r .id <<< "$answer")"
+  if [[ "$(jq -r .status <<< "$answer")" != Accepted ]]; then
+    xcrun notarytool log "$id" "${login[@]}" || true
+    rm -f "$key"
+    return 1
+  fi
+  rm -f "$key"
+}
+if [[ -n "${APPLE_IDENTITY:-}" && -n "${ASC_KEY_P8:-}" ]]; then
+  ditto -c -k --keepParent "$app" "$work/app.zip"
+  notarize "$work/app.zip"
+  xcrun stapler staple "$app"
+fi
+
 dmg="$root/dist/we1ssconnect-desktop-$version-macos-universal.dmg"
 python3 -m venv "$work/venv"
 "$work/venv/bin/pip" install --quiet --disable-pip-version-check dmgbuild==2.0.0
 rm -f "$dmg"
 "$work/venv/bin/dmgbuild" -s "$root/scripts/dmg/settings.py" -D app="$app" \
   -D background="$root/scripts/dmg/background.png" We1ssConnect "$dmg"
+if [[ -n "${APPLE_IDENTITY:-}" && -n "${ASC_KEY_P8:-}" ]]; then
+  codesign --sign "$APPLE_IDENTITY" --timestamp "$dmg"
+  notarize "$dmg"
+  xcrun stapler staple "$dmg"
+  spctl --assess --type open --context context:primary-signature --verbose "$dmg"
+  spctl --assess --type execute --verbose "$app"
+fi
 ls -l "$dmg"
