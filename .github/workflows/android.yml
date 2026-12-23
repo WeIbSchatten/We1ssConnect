@@ -383,7 +383,8 @@ jobs:
     if: ${{ !inputs.openwrt_only && contains(fromJSON('["", "all", "macos"]'), inputs.only || 'all') }}
     # Liquid Glass and the layered icon need Xcode 26; macos-older opens the result on macOS 15.
     runs-on: ${{ inputs.mac != 'auto' && inputs.mac || 'macos-26' }}
-    timeout-minutes: 90
+    # Apple's check alone can take long.
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

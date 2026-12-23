@@ -69,20 +69,28 @@ sign=(codesign --force --sign "${APPLE_IDENTITY:--}")
 "${sign[@]}" "$app"
 codesign --verify --deep --strict "$app"
 
-# Waits for Apple's verdict on an archive or a disk image; a refusal comes with its reasons.
+# Sends an archive or a disk image to Apple and waits up to 90 minutes for the verdict; a refusal
+# comes with its reasons. A lost connection is only another question later.
 notarize() {
-  local answer id key="$work/key.p8"
+  local id="" status="" key="$work/key.p8"
   (umask 077 && printf '%s\n' "$ASC_KEY_P8" > "$key")
   local login=(--key "$key" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID")
-  answer="$(xcrun notarytool submit "$1" "${login[@]}" --wait --output-format json)" || true
-  echo "$answer"
-  id="$(jq -r .id <<< "$answer")"
-  if [[ "$(jq -r .status <<< "$answer")" != Accepted ]]; then
-    xcrun notarytool log "$id" "${login[@]}" || true
-    rm -f "$key"
-    return 1
-  fi
+  for _ in 1 2 3; do
+    id="$(xcrun notarytool submit "$1" "${login[@]}" --no-wait --output-format json | jq -r '.id // empty')" || true
+    [[ -z "$id" ]] || break
+    sleep 30
+  done
+  [[ -n "$id" ]] || { echo "::error::Apple did not take $1"; return 1; }
+  echo "$(date +%T) $(basename "$1"): submission $id"
+  for _ in $(seq 180); do
+    status="$(xcrun notarytool info "$id" "${login[@]}" --output-format json 2> /dev/null | jq -r '.status // empty')" || true
+    [[ -z "$status" || "$status" == "In Progress" ]] || break
+    sleep 30
+  done
+  echo "$(date +%T) $(basename "$1"): ${status:-no answer}"
+  [[ "$status" == Accepted ]] || xcrun notarytool log "$id" "${login[@]}" || true
   rm -f "$key"
+  [[ "$status" == Accepted ]]
 }
 if [[ -n "${APPLE_IDENTITY:-}" && -n "${ASC_KEY_P8:-}" ]]; then
   ditto -c -k --keepParent "$app" "$work/app.zip"
