@@ -18,6 +18,15 @@ on:
         type: choice
         options: [all, android, desktop, macos, ios]
         default: all
+      testflight:
+        description: "With only=ios: sign the app and send it to TestFlight"
+        type: boolean
+        default: false
+      mac:
+        description: "The Mac for TestFlight: Apple takes builds of Xcode 26 until April 2027; Intel is slow but free"
+        type: choice
+        options: [xcode-27, macos-26, macos-26-intel]
+        default: xcode-27
   pull_request:
   push:
     branches: [main]
@@ -454,11 +463,28 @@ jobs:
           name: we1ssconnect-macos-universal
           path: dist/*.dmg
 
+  # Apart from the build: it needs no Mac, and says at once what is missing in the Apple account.
+  apple-account:
+    if: ${{ inputs.testflight && inputs.only == 'ios' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: node scripts/apple-account.mjs
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+
   # iPhone and iPad: the app and its VPN extension. Without an Apple account the .ipa has no valid
   # signature, and the simulator cannot run a VPN, so here it only opens.
   ios:
-    if: ${{ !inputs.openwrt_only && contains(fromJSON('["", "all", "ios"]'), inputs.only || 'all') }}
-    runs-on: macos-latest
+    needs: apple-account
+    if: ${{ !cancelled() && needs.apple-account.result != 'failure' && !inputs.openwrt_only && contains(fromJSON('["", "all", "ios"]'), inputs.only || 'all') }}
+    # GitHub drops a job that waited 15 minutes for a Mac; the other kind may be free then.
+    runs-on: ${{ inputs.testflight && inputs.mac || 'macos-latest' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
@@ -484,12 +510,17 @@ jobs:
           rustup target add aarch64-apple-ios
           (cd rust && cargo clippy --locked -p mobile --target aarch64-apple-ios -- -D warnings)
           scripts/build-ios-libs.sh
-      - run: npm ci
+      - run: npm ci --foreground-scripts
+        # Up to 4 minutes on an Intel Mac; once it did not end in 8.
+        timeout-minutes: 15
       - name: Stamp the version
         run: |
           version="${RELEASE_VERSION#v}"
           [[ -n "$version" ]] || version="$(jq -r .expo.version app.json)"
-          jq --arg v "$version" '.expo.version = $v | .expo.ios.buildNumber = $v' app.json > app.json.tmp && mv app.json.tmp app.json
+          # TestFlight takes every build number once.
+          build="$version"
+          [[ "${{ inputs.testflight }}" != true ]] || build="$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
+          jq --arg v "$version" --arg b "$build" '.expo.version = $v | .expo.ios.buildNumber = $b' app.json > app.json.tmp && mv app.json.tmp app.json
           echo "APP_VERSION=$version" >> "$GITHUB_ENV"
       - name: Generate the Xcode project
         env:
@@ -500,6 +531,7 @@ jobs:
           ruby scripts/ios-add-tunnel.rb
           (cd ios && pod install)
       - name: Build for the simulator
+        if: ${{ !inputs.testflight }}
         run: |
           set -o pipefail
           xcodebuild -workspace ios/We1ssConnect.xcworkspace -scheme We1ssConnect -configuration Release \
@@ -507,6 +539,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO > simulator.log 2>&1 \
             || { grep -nE -A6 ': (fatal )?error: |^(ld|error|fatal error): |Undefined symbols|commands failed|BUILD (FAILED|SUCCEEDED)' simulator.log | cut -c1-300 | tail -120; exit 1; }
       - name: Open it in the simulator
+        if: ${{ !inputs.testflight }}
         run: |
           app="$(ls -d build/Build/Products/Release-iphonesimulator/*.app)"
           ls "$app/PlugIns"
@@ -542,6 +575,7 @@ jobs:
             simulator.log
           if-no-files-found: ignore
       - name: Build for iPhones
+        if: ${{ !inputs.testflight }}
         run: |
           set -o pipefail
           xcodebuild -workspace ios/We1ssConnect.xcworkspace -scheme We1ssConnect -configuration Release \
@@ -555,9 +589,17 @@ jobs:
           zip -qry "dist/we1ssconnect-ios-$APP_VERSION-unsigned.ipa" Payload
           ls -l dist; du -sh "$app" "$app/PlugIns/Tunnel.appex"
       - uses: actions/upload-artifact@v7
+        if: ${{ !inputs.testflight }}
         with:
           name: we1ssconnect-ios
           path: dist/
+      - name: Sign and send to TestFlight
+        if: inputs.testflight
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: scripts/testflight.sh
 
   # Installs the program with install.sh on the distributions people use, and opens it.
   linux-install:
