@@ -23,10 +23,10 @@ on:
         type: boolean
         default: false
       mac:
-        description: "The Mac for TestFlight: Apple takes builds of Xcode 26 until April 2027; Intel is slow but free"
+        description: "The Mac to build on; Intel is slow, but Apple ones can run out"
         type: choice
-        options: [xcode-27, macos-26, macos-26-intel]
-        default: xcode-27
+        options: [auto, xcode-27, macos-26, macos-26-intel]
+        default: auto
   pull_request:
   push:
     branches: [main]
@@ -381,8 +381,9 @@ jobs:
 
   macos:
     if: ${{ !inputs.openwrt_only && contains(fromJSON('["", "all", "macos"]'), inputs.only || 'all') }}
-    runs-on: macos-15
-    timeout-minutes: 60
+    # Liquid Glass and the layered icon need Xcode 26; macos-older opens the result on macOS 15.
+    runs-on: ${{ inputs.mac != 'auto' && inputs.mac || 'macos-26' }}
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -403,7 +404,7 @@ jobs:
           path: |
             ~/.cargo/registry
             rust/target
-          key: rust-macos-${{ hashFiles('rust/Cargo.lock') }}
+          key: rust-macos-${{ runner.arch }}-${{ hashFiles('rust/Cargo.lock') }}
       - run: npm ci
       - name: Stamp the version
         run: |
@@ -444,6 +445,17 @@ jobs:
           WE1SSCONNECT_TRACE=1 WE1SSCONNECT_DATA="$RUNNER_TEMP/data" "$app/Contents/MacOS/we1ssconnect" > app.log 2>&1 &
           for _ in $(seq 60); do grep -qE "icons=([4-9]|[1-9][0-9])" app.log && break; sleep 1; done
           mkdir -p screen && screencapture -x screen/macos.png || true
+          # Pictures for a person to look at; what they show fails nothing.
+          osascript -e 'tell application "System Events" to tell process "we1ssconnect" to click menu bar item 1 of menu bar 2' &
+          sleep 4; screencapture -x screen/menu.png || true
+          osascript -e 'tell application "System Events" to key code 53' || true
+          osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true' || true
+          sleep 3; screencapture -x screen/macos-dark.png || true
+          open dist/*.dmg && sleep 8; screencapture -x screen/dmg-dark.png || true
+          osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false' || true
+          sleep 3; screencapture -x screen/dmg.png || true
+          test -f /Volumes/We1ssConnect/.DS_Store && test -L /Volumes/We1ssConnect/Applications
+          hdiutil detach -quiet -force /Volumes/We1ssConnect
           cat app.log
           grep -qE "icons=([4-9]|[1-9][0-9])" app.log
           # Told to end, it must leave by its own way out, which puts the system proxy back (143: it did not).
@@ -478,13 +490,42 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
 
+  macos-older:
+    needs: macos
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: we1ssconnect-macos-universal
+          path: dist
+      - name: Install and open
+        run: |
+          (cd dist && shasum -a 256 *.dmg > SHA256SUMS)
+          WE1SSCONNECT_FILES="file://$PWD/dist" sh < install.sh
+          app=/Applications/We1ssConnect.app
+          sleep 10 && pkill -f "$app/Contents/MacOS/we1ssconnect$"; sleep 3
+          WE1SSCONNECT_TRACE=1 WE1SSCONNECT_DATA="$RUNNER_TEMP/data" "$app/Contents/MacOS/we1ssconnect" > app.log 2>&1 &
+          for _ in $(seq 60); do grep -qE "icons=([4-9]|[1-9][0-9])" app.log && break; sleep 1; done
+          mkdir -p screen && screencapture -x screen/macos-15.png || true
+          cat app.log
+          grep -qE "icons=([4-9]|[1-9][0-9])" app.log
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screen-macos-15
+          path: screen/
+          if-no-files-found: ignore
+
   # iPhone and iPad: the app and its VPN extension. Without an Apple account the .ipa has no valid
   # signature, and the simulator cannot run a VPN, so here it only opens.
   ios:
     needs: apple-account
     if: ${{ !cancelled() && needs.apple-account.result != 'failure' && !inputs.openwrt_only && contains(fromJSON('["", "all", "ios"]'), inputs.only || 'all') }}
-    # GitHub drops a job that waited 15 minutes for a Mac; the other kind may be free then.
-    runs-on: ${{ inputs.testflight && inputs.mac || 'macos-latest' }}
+    # Apple takes builds of Xcode 26 until April 2027. GitHub drops a job that waited 15 minutes for
+    # a Mac; another kind may be free then.
+    runs-on: ${{ inputs.testflight && (inputs.mac != 'auto' && inputs.mac || 'xcode-27') || 'macos-latest' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
@@ -642,8 +683,8 @@ jobs:
 
   release:
     # A skipped job would skip the release too without !cancelled().
-    if: "!cancelled() && needs.check.result == 'success' && (inputs.openwrt_only || (needs.android.result == 'success' && needs.desktop.result == 'success' && needs.macos.result == 'success' && needs.ios.result == 'success' && needs.linux-install.result == 'success')) && needs.openwrt.result == 'success' && (inputs.version || startsWith(github.ref, 'refs/tags/v'))"
-    needs: [check, android, desktop, macos, ios, linux-install, openwrt]
+    if: "!cancelled() && needs.check.result == 'success' && (inputs.openwrt_only || (needs.android.result == 'success' && needs.desktop.result == 'success' && needs.macos-older.result == 'success' && needs.ios.result == 'success' && needs.linux-install.result == 'success')) && needs.openwrt.result == 'success' && (inputs.version || startsWith(github.ref, 'refs/tags/v'))"
+    needs: [check, android, desktop, macos, macos-older, ios, linux-install, openwrt]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
