@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds dist/we1ssconnect-desktop-<version>-macos-universal.dmg for Intel and Apple processors.
-# Runs on macOS with Go, Rust and the exported screens (npm run desktop:web). APPLE_IDENTITY names a
+# Runs on macOS with Xcode 26 or newer, Python 3.11 or newer, Go, Rust and the exported screens (npm run desktop:web). APPLE_IDENTITY names a
 # paid signing identity; without it the app gets an ad-hoc signature, which Apple processors need.
 set -euo pipefail
 
@@ -31,6 +31,11 @@ for size in 16 32 128 256 512; do
   double=$((size * 2))
   sips -z $double $double "$root/assets/icon.png" --out "$icons/icon_${size}x${size}@2x.png" > /dev/null
 done
+# macOS 26 draws its own shape and light around an icon made of layers; older systems use the .icns.
+xcrun actool "$root/rust/desktop/icons/We1ssConnect.icon" --compile "$app/Contents/Resources" --app-icon We1ssConnect \
+  --platform macosx --target-device mac --minimum-deployment-target 26.0 \
+  --output-partial-info-plist "$work/icon.plist" --output-format human-readable-text --errors --warnings
+test -f "$app/Contents/Resources/Assets.car"
 iconutil -c icns "$icons" -o "$app/Contents/Resources/icon.icns"
 
 cat > "$app/Contents/Info.plist" << PLIST
@@ -43,6 +48,7 @@ cat > "$app/Contents/Info.plist" << PLIST
   <key>CFBundleIdentifier</key><string>com.we1bschatten.we1ssconnect</string>
   <key>CFBundleExecutable</key><string>we1ssconnect</string>
   <key>CFBundleIconFile</key><string>icon</string>
+  <key>CFBundleIconName</key><string>We1ssConnect</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$version</string>
   <key>CFBundleVersion</key><string>$version</string>
@@ -61,7 +67,10 @@ sign=(codesign --force --sign "${APPLE_IDENTITY:--}")
 "${sign[@]}" "$app"
 codesign --verify --deep --strict "$app"
 
-ln -s /Applications "$work/image/Applications"
 dmg="$root/dist/we1ssconnect-desktop-$version-macos-universal.dmg"
-hdiutil create -quiet -ov -volname We1ssConnect -srcfolder "$work/image" -format UDZO "$dmg"
+python3 -m venv "$work/venv"
+"$work/venv/bin/pip" install --quiet --disable-pip-version-check dmgbuild==2.0.0
+rm -f "$dmg"
+"$work/venv/bin/dmgbuild" -s "$root/scripts/dmg/settings.py" -D app="$app" \
+  -D background="$root/scripts/dmg/background.png" We1ssConnect "$dmg"
 ls -l "$dmg"
