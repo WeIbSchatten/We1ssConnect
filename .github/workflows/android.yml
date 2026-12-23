@@ -18,6 +18,10 @@ on:
         type: choice
         options: [all, android, desktop, macos, ios]
         default: all
+      testflight:
+        description: "With only=ios: sign the app and send it to TestFlight, internal testers only"
+        type: boolean
+        default: false
   pull_request:
   push:
     branches: [main]
@@ -466,6 +470,13 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Prepare the Apple account
+        if: inputs.testflight
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: node scripts/apple-account.mjs
       - uses: actions/cache@v5
         id: libs
         with:
@@ -489,7 +500,10 @@ jobs:
         run: |
           version="${RELEASE_VERSION#v}"
           [[ -n "$version" ]] || version="$(jq -r .expo.version app.json)"
-          jq --arg v "$version" '.expo.version = $v | .expo.ios.buildNumber = $v' app.json > app.json.tmp && mv app.json.tmp app.json
+          # TestFlight takes every build number once.
+          build="$version"
+          [[ "${{ inputs.testflight }}" != true ]] || build="$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
+          jq --arg v "$version" --arg b "$build" '.expo.version = $v | .expo.ios.buildNumber = $b' app.json > app.json.tmp && mv app.json.tmp app.json
           echo "APP_VERSION=$version" >> "$GITHUB_ENV"
       - name: Generate the Xcode project
         env:
@@ -500,6 +514,7 @@ jobs:
           ruby scripts/ios-add-tunnel.rb
           (cd ios && pod install)
       - name: Build for the simulator
+        if: ${{ !inputs.testflight }}
         run: |
           set -o pipefail
           xcodebuild -workspace ios/We1ssConnect.xcworkspace -scheme We1ssConnect -configuration Release \
@@ -507,6 +522,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO > simulator.log 2>&1 \
             || { grep -nE -A6 ': (fatal )?error: |^(ld|error|fatal error): |Undefined symbols|commands failed|BUILD (FAILED|SUCCEEDED)' simulator.log | cut -c1-300 | tail -120; exit 1; }
       - name: Open it in the simulator
+        if: ${{ !inputs.testflight }}
         run: |
           app="$(ls -d build/Build/Products/Release-iphonesimulator/*.app)"
           ls "$app/PlugIns"
@@ -542,6 +558,7 @@ jobs:
             simulator.log
           if-no-files-found: ignore
       - name: Build for iPhones
+        if: ${{ !inputs.testflight }}
         run: |
           set -o pipefail
           xcodebuild -workspace ios/We1ssConnect.xcworkspace -scheme We1ssConnect -configuration Release \
@@ -555,9 +572,17 @@ jobs:
           zip -qry "dist/we1ssconnect-ios-$APP_VERSION-unsigned.ipa" Payload
           ls -l dist; du -sh "$app" "$app/PlugIns/Tunnel.appex"
       - uses: actions/upload-artifact@v7
+        if: ${{ !inputs.testflight }}
         with:
           name: we1ssconnect-ios
           path: dist/
+      - name: Sign and send to TestFlight
+        if: inputs.testflight
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: scripts/testflight.sh
 
   # Installs the program with install.sh on the distributions people use, and opens it.
   linux-install:

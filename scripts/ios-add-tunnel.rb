@@ -22,6 +22,8 @@ tunnel.frameworks_build_phase.add_file_reference(files.new_file(File.join(MODULE
 tunnel.add_system_library_tbd('resolv')
 
 version = expo['version']
+# The extension must carry the app's own build number.
+build = expo['ios']['buildNumber'] || version
 tunnel.build_configurations.each do |config|
   config.build_settings.merge!(
     'PRODUCT_NAME' => 'Tunnel',
@@ -30,7 +32,7 @@ tunnel.build_configurations.each do |config|
     'CODE_SIGN_ENTITLEMENTS' => File.join(MODULE, 'Tunnel/Tunnel.entitlements'),
     'WE1SS_APP_GROUP' => group,
     'MARKETING_VERSION' => version,
-    'CURRENT_PROJECT_VERSION' => version,
+    'CURRENT_PROJECT_VERSION' => build,
     'SWIFT_VERSION' => '5.0',
     'IPHONEOS_DEPLOYMENT_TARGET' => '16.4',
     'TARGETED_DEVICE_FAMILY' => '1,2',
