@@ -22,6 +22,11 @@ on:
         description: "With only=ios: sign the app and send it to TestFlight"
         type: boolean
         default: false
+      mac:
+        description: "The Mac for TestFlight: Intel ones are slower, but Apple ones can run out"
+        type: choice
+        options: [macos-26, macos-26-intel]
+        default: macos-26
   pull_request:
   push:
     branches: [main]
@@ -478,8 +483,8 @@ jobs:
   ios:
     needs: apple-account
     if: ${{ !cancelled() && needs.apple-account.result != 'failure' && !inputs.openwrt_only && contains(fromJSON('["", "all", "ios"]'), inputs.only || 'all') }}
-    # An Intel Mac for TestFlight: GitHub drops a job that waited 15 minutes for an Apple one.
-    runs-on: ${{ inputs.testflight && 'macos-26-intel' || 'macos-latest' }}
+    # GitHub drops a job that waited 15 minutes for a Mac; the other kind may be free then.
+    runs-on: ${{ inputs.testflight && inputs.mac || 'macos-latest' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
