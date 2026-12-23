@@ -19,7 +19,7 @@ on:
         options: [all, android, desktop, macos, ios]
         default: all
       testflight:
-        description: "With only=ios: sign the app and send it to TestFlight, internal testers only"
+        description: "With only=ios: sign the app and send it to TestFlight"
         type: boolean
         default: false
   pull_request:

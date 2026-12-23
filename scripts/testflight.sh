@@ -35,7 +35,6 @@ cat > "$work/export.plist" << PLIST
   <key>teamID</key><string>$TEAM</string>
   <key>signingStyle</key><string>automatic</string>
   <key>manageAppVersionAndBuildNumber</key><false/>
-  <key>testFlightInternalTestingOnly</key><true/>
 </dict>
 </plist>
 PLIST
