@@ -458,10 +458,26 @@ jobs:
           name: we1ssconnect-macos-universal
           path: dist/*.dmg
 
+  # Apart from the build: it needs no Mac, and says at once what is missing in the Apple account.
+  apple-account:
+    if: ${{ inputs.testflight && inputs.only == 'ios' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: node scripts/apple-account.mjs
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+
   # iPhone and iPad: the app and its VPN extension. Without an Apple account the .ipa has no valid
   # signature, and the simulator cannot run a VPN, so here it only opens.
   ios:
-    if: ${{ !inputs.openwrt_only && contains(fromJSON('["", "all", "ios"]'), inputs.only || 'all') }}
+    needs: apple-account
+    if: ${{ !cancelled() && needs.apple-account.result != 'failure' && !inputs.openwrt_only && contains(fromJSON('["", "all", "ios"]'), inputs.only || 'all') }}
     runs-on: macos-latest
     timeout-minutes: 90
     steps:
@@ -470,13 +486,6 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - name: Prepare the Apple account
-        if: inputs.testflight
-        env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-        run: node scripts/apple-account.mjs
       - uses: actions/cache@v5
         id: libs
         with:
