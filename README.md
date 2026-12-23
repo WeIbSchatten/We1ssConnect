@@ -73,7 +73,7 @@ npm run desktop:web
 (cd rust && cargo build --release)      # rust/target/release/we1ssconnect
 
 # macOS (Go, Rust with both Apple targets, Xcode command line tools)
-scripts/build-macos.sh 1.14.1           # dist/we1ssconnect-desktop-1.14.1-macos-universal.dmg
+scripts/build-macos.sh 1.15.0           # dist/we1ssconnect-desktop-1.15.0-macos-universal.dmg
 ```
 
 Подробности: [для разработчиков](https://weibschatten.github.io/We1ssConnect/ru/docs/help/develop/) ·
