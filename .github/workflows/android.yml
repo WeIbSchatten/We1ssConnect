@@ -505,7 +505,9 @@ jobs:
           rustup target add aarch64-apple-ios
           (cd rust && cargo clippy --locked -p mobile --target aarch64-apple-ios -- -D warnings)
           scripts/build-ios-libs.sh
-      - run: npm ci
+      - run: npm ci --foreground-scripts
+        # It takes about a minute; once it hung on GitHub's machine until the run was stopped.
+        timeout-minutes: 5
       - name: Stamp the version
         run: |
           version="${RELEASE_VERSION#v}"
