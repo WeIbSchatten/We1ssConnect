@@ -82,7 +82,6 @@ fn on_glass<'a>(builder: Builder<'a>, app: &Arc<App>) -> Builder<'a> {
     use tauri::window::{Effect, EffectsBuilder};
     builder
         .transparent(true)
-        .title_bar_style(tauri::TitleBarStyle::Transparent)
         .theme(theme(app))
         .effects(EffectsBuilder::new().effect(Effect::LiquidGlassRegular).build())
 }

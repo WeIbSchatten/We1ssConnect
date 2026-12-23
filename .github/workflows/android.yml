@@ -470,14 +470,18 @@ jobs:
           for _ in $(seq 60); do grep -qE "icons=([4-9]|[1-9][0-9])" app.log && break; sleep 1; done
           mkdir -p screen && screencapture -x screen/macos.png || true
           # Pictures for a person to look at; what they show fails nothing.
-          osascript -e 'tell application "System Events" to tell process "we1ssconnect" to click menu bar item 1 of menu bar 2' &
-          sleep 4; screencapture -x screen/menu.png || true
+          tray='tell application "System Events" to tell (first process whose bundle identifier is "com.we1bschatten.we1ssconnect")'
+          osascript -e "$tray to click menu bar item 1 of menu bar 2" > menu.log 2>&1 &
+          sleep 6; screencapture -x screen/menu.png || true
+          osascript -e "$tray to get name of every menu item of menu 1 of menu bar item 1 of menu bar 2" || true
+          cat menu.log
           osascript -e 'tell application "System Events" to key code 53' || true
           osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true' || true
           sleep 3; screencapture -x screen/macos-dark.png || true
-          open dist/*.dmg && sleep 8; screencapture -x screen/dmg-dark.png || true
+          open dist/*.dmg && sleep 40; screencapture -x screen/dmg-dark.png || true
           osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false' || true
           sleep 3; screencapture -x screen/dmg.png || true
+          osascript -l JavaScript -e 'ObjC.import("AppKit"); const icon = $.NSWorkspace.sharedWorkspace.iconForFile("/Applications/We1ssConnect.app"); icon.setSize($.NSMakeSize(512, 512)); $.NSBitmapImageRep.imageRepWithData(icon.TIFFRepresentation).representationUsingTypeProperties($.NSBitmapImageFileTypePNG, $()).writeToFileAtomically("screen/icon.png", true)' || true
           test -f /Volumes/We1ssConnect/.DS_Store && test -L /Volumes/We1ssConnect/Applications
           hdiutil detach -quiet -force /Volumes/We1ssConnect
           cat app.log
