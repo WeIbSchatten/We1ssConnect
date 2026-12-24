@@ -468,15 +468,21 @@ jobs:
           pgrep -fl "$app/Contents/MacOS/we1ssconnect"
           # Over the running app; then once more from the terminal, where it tells what it drew.
           sh < install.sh && sleep 5 && pkill -f "$app/Contents/MacOS/we1ssconnect$"; sleep 3
+          # Servers for the menu to show; the addresses lead nowhere.
+          mkdir -p "$RUNNER_TEMP/data"
+          jq -n '{"state.v1": ({selectedId: "fi", settings: {}, profiles: [{id: "a", name: "Test", servers: [
+            {id: "fi", name: "Финляндия", outbound: {protocol: "vless", settings: {vnext: [{address: "203.0.113.7", port: 443, users: []}]}}},
+            {id: "de", name: "Германия", outbound: {protocol: "vless", settings: {vnext: [{address: "203.0.113.8", port: 443, users: []}]}}}]}]} | tojson)}' > "$RUNNER_TEMP/data/store.json"
           WE1SSCONNECT_TRACE=1 WE1SSCONNECT_DATA="$RUNNER_TEMP/data" "$app/Contents/MacOS/we1ssconnect" > app.log 2>&1 &
           for _ in $(seq 60); do grep -qE "icons=([4-9]|[1-9][0-9])" app.log && break; sleep 1; done
           mkdir -p screen && screencapture -x screen/macos.png || true
           # Pictures for a person to look at; what they show fails nothing.
           tray='tell application "System Events" to tell (first process whose bundle identifier is "com.we1bschatten.we1ssconnect")'
-          osascript -e "$tray to click menu bar item 1 of menu bar 2" > menu.log 2>&1 &
-          sleep 6; screencapture -x screen/menu.png || true
-          osascript -e "$tray to get name of every menu item of menu 1 of menu bar item 1 of menu bar 2" || true
-          cat menu.log
+          # The icon answers only a real mouse.
+          at="$(osascript -e "$tray to get position of menu bar item 1 of menu bar 2")" && echo "icon at $at"
+          osascript -l JavaScript -e 'ObjC.import("CoreGraphics"); function run([at]) { const [x, y] = at.split(",").map(Number);
+            for (const kind of [5, 1, 2]) { $.CGEventPost(0, $.CGEventCreateMouseEvent($(), kind, { x: x + 10, y: y + 10 }, 0)); delay(0.2); } }' "$at" &
+          sleep 5; screencapture -x screen/menu.png || true
           osascript -e 'tell application "System Events" to key code 53' || true
           osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true' || true
           sleep 3; screencapture -x screen/macos-dark.png || true
