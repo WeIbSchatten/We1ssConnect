@@ -458,6 +458,8 @@ jobs:
           ASC_KEY_P8: ${{ (env.RELEASE_VERSION != '' || inputs.only == 'macos') && secrets.ASC_KEY_P8 || '' }}
         run: scripts/build-macos.sh "$APP_VERSION"
       - name: Install, open and remove
+        # AppleScript can wait for ever.
+        timeout-minutes: 15
         run: |
           (cd dist && shasum -a 256 *.dmg > SHA256SUMS && cat SHA256SUMS)
           export WE1SSCONNECT_FILES="file://$PWD/dist"
@@ -489,7 +491,6 @@ jobs:
           open dist/*.dmg && sleep 40; screencapture -x screen/dmg-dark.png || true
           osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false' || true
           sleep 3; screencapture -x screen/dmg.png || true
-          osascript -l JavaScript -e 'ObjC.import("AppKit"); const icon = $.NSWorkspace.sharedWorkspace.iconForFile("/Applications/We1ssConnect.app"); icon.setSize($.NSMakeSize(512, 512)); $.NSBitmapImageRep.imageRepWithData(icon.TIFFRepresentation).representationUsingTypeProperties($.NSBitmapImageFileTypePNG, $()).writeToFileAtomically("screen/icon.png", true)' || true
           test -f /Volumes/We1ssConnect/.DS_Store && test -L /Volumes/We1ssConnect/Applications
           hdiutil detach -quiet -force /Volumes/We1ssConnect
           cat app.log
