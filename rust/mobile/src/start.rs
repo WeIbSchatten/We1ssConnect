@@ -28,6 +28,9 @@ pub async fn open(native: Arc<dyn Native>, setup: Setup) -> Result<Arc<App>> {
     let file = setup.data.join("store.json");
     import(native.as_ref(), &file)?;
     let store = Arc::new(Store::open(&file)?);
+    if let Some(language) = &setup.device.language {
+        store.start_in(language);
+    }
     let phone = Phone::new(native.clone(), setup.device);
     let app = Arc::new(App::new(phone, store, setup.geo, &setup.version)?);
     let (mut changes, shared) = (app.store.subscribe(), app.clone());

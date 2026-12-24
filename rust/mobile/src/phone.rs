@@ -86,6 +86,9 @@ pub struct Device {
     pub abi: String,
     /// The folder the system installer may read updates from.
     pub updates: PathBuf,
+    /// The language the user reads first, such as ru-RU.
+    #[serde(default)]
+    pub language: Option<String>,
 }
 
 pub struct Phone {

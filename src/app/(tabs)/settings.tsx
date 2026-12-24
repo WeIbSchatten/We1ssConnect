@@ -11,7 +11,7 @@ import { Card, Muted, Row, SectionTitle, Segmented, type IconName } from '@/comp
 import { column } from '@/lib/layout';
 import { updateGeo } from '@/lib/geo';
 import { glass } from '@/lib/glass';
-import { formatDate, lang, t } from '@/lib/i18n';
+import { docsUrl, formatDate, lang, t } from '@/lib/i18n';
 import type { StylePreset } from '@/lib/palettes';
 import { saved, updateSettings, useStore } from '@/lib/store';
 import { FONT, usePalette } from '@/lib/theme';
@@ -307,7 +307,12 @@ export default function Settings() {
         <Row
           icon="book-outline"
           title={t('docs')}
-          onPress={() => void Linking.openURL(`https://weibschatten.github.io/We1ssConnect${lang === 'ru' ? '/ru' : ''}/docs/`)}
+          onPress={() => void Linking.openURL(docsUrl())}
+        />
+        <Row
+          icon="lock-closed-outline"
+          title={t('privacy')}
+          onPress={() => void Linking.openURL(docsUrl('help/privacy/'))}
         />
       </Card>
       <View style={{ height: 24 }} />

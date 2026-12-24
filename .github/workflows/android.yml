@@ -631,7 +631,18 @@ jobs:
             "com.apple.CoreSimulator.CoreSimulatorBridge-->we1ssconnect" "$bundle"
           xcrun simctl launch "$device" "$bundle"
           sleep 20
+          xcrun simctl io "$device" screenshot screen/ios-notice.png
+          # Nobody can tap here, so the notice is marked as read in the saved settings.
+          xcrun simctl terminate "$device" "$bundle"
+          { xcrun simctl get_app_container "$device" "$bundle" data | sed 's|$|/Library/Application Support|'
+            xcrun simctl get_app_container "$device" "$bundle" groups | cut -f2; } | while read -r folder; do
+            mkdir -p "$folder/app"
+            echo '{"state.v1": "{\"settings\": {\"language\": \"en\", \"dataNoticeSeen\": true}}"}' > "$folder/app/store.json"
+          done
+          xcrun simctl launch "$device" "$bundle"
+          sleep 10
           xcrun simctl io "$device" screenshot screen/ios-home.png
+          if cmp screen/ios-notice.png screen/ios-home.png; then echo "::error::the data notice stayed"; exit 1; fi
           xcrun simctl openurl "$device" "we1ssconnect://settings"
           sleep 6
           xcrun simctl io "$device" screenshot screen/ios-settings.png

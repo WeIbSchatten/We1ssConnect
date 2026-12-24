@@ -240,6 +240,18 @@ impl Store {
         self.inner.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Nothing saved yet: the app speaks the device's language, given as `ru-RU` or `ru_RU.UTF-8`.
+    pub fn start_in(&self, device: &str) {
+        let mut inner = self.lock();
+        if !inner.items.contains_key(KEY) {
+            let russian = device
+                .split(['-', '_', '.'])
+                .next()
+                .is_some_and(|l| l.eq_ignore_ascii_case("ru"));
+            inner.state.settings.language = if russian { "ru" } else { "en" }.into();
+        }
+    }
+
     pub fn get(&self) -> State {
         self.lock().state.clone()
     }

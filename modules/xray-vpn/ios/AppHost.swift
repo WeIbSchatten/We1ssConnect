@@ -35,6 +35,7 @@ final class AppHost {
       "device": [
         "name": UIDevice.current.name, "abi": "ios",
         "updates": FileManager.default.temporaryDirectory.appendingPathComponent("updates").path,
+        "language": Locale.preferredLanguages.first ?? "en",
       ],
     ]
     guard let json = try? JSONSerialization.data(withJSONObject: setup) else { return }

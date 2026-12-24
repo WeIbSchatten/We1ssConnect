@@ -39,6 +39,9 @@ fn data_dir() -> Result<PathBuf, Box<dyn Error>> {
 fn setup(handle: &tauri::AppHandle) -> Result<(), Box<dyn Error>> {
     let dir = data_dir()?;
     let store = Arc::new(Store::open(dir.join("store.json"))?);
+    if let Some(language) = sys_locale::get_locale() {
+        store.start_in(&language);
+    }
     let computer = Computer::new(computer::core_program(&dir)?, dir.clone(), store.clone());
     let helper_died = computer.recover();
     let session = Session::new(computer, CHECK_EVERY);

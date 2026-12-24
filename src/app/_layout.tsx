@@ -6,10 +6,12 @@ import { useEffect, useMemo } from 'react';
 import { Platform } from 'react-native';
 import XrayVpn from 'xray-vpn';
 
+import { DataNotice } from '@/components/DataNotice';
 import { DialogHost } from '@/components/dialog';
 import '@/lib/desktopStyle';
 import { pageColor } from '@/lib/glass';
 import { lang, t } from '@/lib/i18n';
+import { useStore } from '@/lib/store';
 import { useIsLight, usePalette } from '@/lib/theme';
 
 // Notifications and the quick settings tile are drawn natively and read this.
@@ -23,6 +25,7 @@ export default function RootLayout() {
   const p = usePalette();
   const light = useIsLight();
   const page = pageColor(p);
+  const noticeSeen = useStore((s) => s.settings.dataNoticeSeen);
   useEffect(() => {
     if (Platform.OS === 'web') document.body.style.backgroundColor = page;
   }, [page]);
@@ -32,6 +35,15 @@ export default function RootLayout() {
   // A desktop webview draws with a fallback meanwhile: WebKitGTK may never report a loaded font.
   const [fonts, fontError] = useFonts({ Onest_400Regular, Onest_500Medium, Onest_600SemiBold, Onest_700Bold });
   if (!fonts && !fontError && Platform.OS !== 'web') return null;
+  // Apple wants a VPN app to say what data it handles before any use, so no screen exists until then.
+  if (Platform.OS === 'ios' && !noticeSeen) {
+    return (
+      <>
+        <StatusBar style={light ? 'dark' : 'light'} />
+        <DataNotice />
+      </>
+    );
+  }
   return (
     <ThemeProvider value={navigation}>
       <StatusBar style={light ? 'dark' : 'light'} />
