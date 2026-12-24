@@ -67,7 +67,7 @@ fn old_state() -> String {
 async fn start(fake: &Arc<Fake>, dir: &Path) -> Arc<App> {
     let setup = json!({
         "data": dir.join("data"), "geo": dir.join("geo"), "version": "1.13.0",
-        "device": {"name": "Pixel 8", "abi": "arm64-v8a", "updates": dir.join("updates")},
+        "device": {"name": "Pixel 8", "abi": "arm64-v8a", "updates": dir.join("updates"), "language": "en-GB"},
     });
     open(fake.clone(), serde_json::from_value(setup).unwrap())
         .await
@@ -93,6 +93,13 @@ async fn takes_the_data_of_the_old_version_over_once() {
     let again = start(&fake, dir.path()).await;
     assert_eq!(again.store.get().profiles[0].servers.len(), 1, "the old data came back");
     assert_eq!(fake.asked("old_data").len(), 1);
+}
+
+#[tokio::test]
+async fn a_new_phone_starts_in_its_own_language() {
+    let (fake, dir) = (Arc::new(Fake::default()), tempfile::tempdir().unwrap());
+    let app = start(&fake, dir.path()).await;
+    assert_eq!(app.store.get().view()["settings"]["language"], "en");
 }
 
 #[tokio::test]

@@ -179,6 +179,17 @@ const en = {
   updateFailed: 'Update failed',
   openRelease: 'Open the release page',
   docs: 'Documentation',
+  privacy: 'Privacy policy',
+  noticeTitle: 'Your data in We1ssConnect',
+  noticeLogin: 'Login',
+  noticeLoginText: 'Your login, password and device name go only to the server of your account. The app does not keep the password.',
+  noticeVpn: 'VPN',
+  noticeVpnText: 'The server sees your IP address and how much traffic you use. We1ssConnect does not record which sites you open.',
+  noticeTracking: 'No tracking',
+  noticeTrackingText: 'The app has no ads and no analytics. We do not sell data or disclose it to third parties.',
+  noticeServices: 'Other services',
+  noticeServicesText: 'The DNS service you choose gets the names of sites. ip.sb shows the address of the VPN server, and GitHub provides the rule files.',
+  noticeContinue: 'Continue',
   pingMode: 'Delay test',
   download: 'Download',
   upload: 'Upload',
@@ -407,6 +418,17 @@ const ru: Dict = {
   updateFailed: 'Не удалось обновить',
   openRelease: 'Открыть страницу релиза',
   docs: 'Документация',
+  privacy: 'Политика конфиденциальности',
+  noticeTitle: 'Ваши данные в We1ssConnect',
+  noticeLogin: 'Вход',
+  noticeLoginText: 'Логин, пароль и имя устройства отправляются только на сервер вашего аккаунта. Пароль приложение не хранит.',
+  noticeVpn: 'VPN',
+  noticeVpnText: 'Сервер видит ваш IP-адрес и объём трафика. We1ssConnect не записывает, какие сайты вы открываете.',
+  noticeTracking: 'Без слежки',
+  noticeTrackingText: 'В приложении нет рекламы и аналитики. Мы не продаём данные и не раскрываем их третьим лицам.',
+  noticeServices: 'Другие сервисы',
+  noticeServicesText: 'DNS на ваш выбор получает имена сайтов. ip.sb показывает адрес VPN-сервера, GitHub отдаёт файлы для правил.',
+  noticeContinue: 'Продолжить',
   pingMode: 'Проверка задержки',
   download: 'Загрузка',
   upload: 'Отдача',
@@ -455,9 +477,13 @@ const ru: Dict = {
   logInAgain: 'Войти снова',
 };
 
-// The app speaks Russian unless English is chosen in the settings; changing it reloads the app.
+// The first start takes the device's language (Rust); changing it in the settings reloads the app.
 export const lang: Language = getState().settings.language === 'en' ? 'en' : 'ru';
 const dict: Dict = lang === 'ru' ? ru : en;
+
+/** A page of the documentation in the app's language. */
+export const docsUrl = (page = '') =>
+  `https://weibschatten.github.io/We1ssConnect${lang === 'ru' ? '/ru' : ''}/docs/${page}`;
 
 export function t(key: keyof Dict, vars: Record<string, string | number> = {}): string {
   return dict[key].replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ''));

@@ -65,6 +65,37 @@ fn released_file() -> Value {
 }
 
 #[test]
+fn the_first_start_speaks_the_devices_language() {
+    for (device, language) in [
+        ("ru", "ru"),
+        ("ru-RU", "ru"),
+        ("RU_ru.UTF-8", "ru"),
+        ("en-US", "en"),
+        ("de-DE", "en"),
+        ("run", "en"),
+    ] {
+        let f = files();
+        let store = Store::open(&f.path).unwrap();
+        store.start_in(device);
+        assert_eq!(store.get().settings.language, language, "{device}");
+        store.update(|s| s.settings.mux = true).unwrap();
+        // Another phone language later changes nothing.
+        let again = Store::open(&f.path).unwrap();
+        again.start_in(if language == "ru" { "en" } else { "ru" });
+        assert_eq!(again.get().settings.language, language, "{device}");
+    }
+}
+
+#[test]
+fn an_update_keeps_the_language_of_a_released_version() {
+    let f = files();
+    std::fs::write(&f.path, released_file().to_string()).unwrap();
+    let store = Store::open(&f.path).unwrap();
+    store.start_in("en-US");
+    assert_eq!(store.get().settings.language, "ru");
+}
+
+#[test]
 fn a_released_version_file_survives_open_and_save() {
     let f = files();
     std::fs::write(&f.path, released_file().to_string()).unwrap();

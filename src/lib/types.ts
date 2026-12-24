@@ -109,6 +109,8 @@ export interface Settings {
   desktopMode: DesktopMode;
   /** macOS 26 and newer: the window is Liquid Glass (never in the AMOLED theme). */
   transparency: boolean;
+  /** iOS: the user has read what data the app handles. */
+  dataNoticeSeen: boolean;
 }
 
 export type DesktopMode = 'proxy' | 'vpn';
@@ -145,4 +147,5 @@ export const DEFAULT_SETTINGS: Settings = {
   killSwitch: false,
   desktopMode: 'proxy',
   transparency: true,
+  dataNoticeSeen: false,
 };

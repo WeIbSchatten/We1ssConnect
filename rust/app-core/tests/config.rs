@@ -18,6 +18,7 @@ fn defaults_match_the_typescript_app() {
     let mut expected = fixtures()["defaults"].clone();
     // Newer than the recording: src/lib/types.ts has the same default.
     expected["transparency"] = true.into();
+    expected["dataNoticeSeen"] = false.into();
     assert_eq!(serde_json::to_value(Settings::default()).unwrap(), expected);
 }
 

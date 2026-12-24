@@ -158,6 +158,8 @@ pub struct Settings {
     pub desktop_mode: DesktopMode,
     /// macOS 26 and newer: the window is Liquid Glass.
     pub transparency: bool,
+    /// iOS: the user has read what data the app handles, which comes before anything else.
+    pub data_notice_seen: bool,
     /// Settings a newer version wrote survive a downgrade.
     #[serde(flatten)]
     pub other: Map<String, Value>,
@@ -189,6 +191,7 @@ impl Default for Settings {
             kill_switch: false,
             desktop_mode: DesktopMode::default(),
             transparency: true,
+            data_notice_seen: false,
             other: Map::new(),
         }
     }

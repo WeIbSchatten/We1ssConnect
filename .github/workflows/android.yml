@@ -458,6 +458,8 @@ jobs:
           ASC_KEY_P8: ${{ (env.RELEASE_VERSION != '' || inputs.only == 'macos') && secrets.ASC_KEY_P8 || '' }}
         run: scripts/build-macos.sh "$APP_VERSION"
       - name: Install, open and remove
+        # AppleScript can wait for ever.
+        timeout-minutes: 15
         run: |
           (cd dist && shasum -a 256 *.dmg > SHA256SUMS && cat SHA256SUMS)
           export WE1SSCONNECT_FILES="file://$PWD/dist"
@@ -489,7 +491,6 @@ jobs:
           open dist/*.dmg && sleep 40; screencapture -x screen/dmg-dark.png || true
           osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false' || true
           sleep 3; screencapture -x screen/dmg.png || true
-          osascript -l JavaScript -e 'ObjC.import("AppKit"); const icon = $.NSWorkspace.sharedWorkspace.iconForFile("/Applications/We1ssConnect.app"); icon.setSize($.NSMakeSize(512, 512)); $.NSBitmapImageRep.imageRepWithData(icon.TIFFRepresentation).representationUsingTypeProperties($.NSBitmapImageFileTypePNG, $()).writeToFileAtomically("screen/icon.png", true)' || true
           test -f /Volumes/We1ssConnect/.DS_Store && test -L /Volumes/We1ssConnect/Applications
           hdiutil detach -quiet -force /Volumes/We1ssConnect
           cat app.log
@@ -631,7 +632,18 @@ jobs:
             "com.apple.CoreSimulator.CoreSimulatorBridge-->we1ssconnect" "$bundle"
           xcrun simctl launch "$device" "$bundle"
           sleep 20
+          xcrun simctl io "$device" screenshot screen/ios-notice.png
+          # Nobody can tap here, so the notice is marked as read in the saved settings.
+          xcrun simctl terminate "$device" "$bundle"
+          { xcrun simctl get_app_container "$device" "$bundle" data | sed 's|$|/Library/Application Support|'
+            xcrun simctl get_app_container "$device" "$bundle" groups | cut -f2; } | while read -r folder; do
+            mkdir -p "$folder/app"
+            echo '{"state.v1": "{\"settings\": {\"language\": \"en\", \"dataNoticeSeen\": true}}"}' > "$folder/app/store.json"
+          done
+          xcrun simctl launch "$device" "$bundle"
+          sleep 10
           xcrun simctl io "$device" screenshot screen/ios-home.png
+          if cmp screen/ios-notice.png screen/ios-home.png; then echo "::error::the data notice stayed"; exit 1; fi
           xcrun simctl openurl "$device" "we1ssconnect://settings"
           sleep 6
           xcrun simctl io "$device" screenshot screen/ios-settings.png

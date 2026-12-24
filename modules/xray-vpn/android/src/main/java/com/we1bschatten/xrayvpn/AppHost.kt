@@ -35,6 +35,7 @@ class AppHost private constructor(private val context: Context) {
         .put("name", Build.MODEL ?: "Android")
         .put("abi", Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a")
         .put("updates", updates(app).absolutePath)
+        .put("language", java.util.Locale.getDefault().toLanguageTag())
       val setup = JSONObject()
         .put("data", File(app.filesDir, "app").absolutePath)
         .put("geo", XrayVpnService.geoDir(app).absolutePath)
