@@ -194,13 +194,18 @@ mod tests {
             std::fs::write(bundle.join("version"), version).unwrap();
         }
         let image = dir.path().join("update.dmg");
-        let make = ["create", "-quiet", "-volname", "W", "-srcfolder"].map(std::ffi::OsStr::new);
+        let make = ["create", "-quiet", "-ov", "-volname", "W", "-srcfolder"].map(std::ffi::OsStr::new);
         let folder = dir.path().join("image");
-        run(
-            "/usr/bin/hdiutil",
-            &[&make[..], &[folder.as_os_str(), image.as_os_str()]].concat(),
-        )
-        .unwrap();
+        let arguments = [&make[..], &[folder.as_os_str(), image.as_os_str()]].concat();
+        // hdiutil now and then finds its own scratch volume busy.
+        let made = (0..5).any(|_| {
+            let made = run("/usr/bin/hdiutil", &arguments);
+            if made.is_err() {
+                std::thread::sleep(std::time::Duration::from_secs(3));
+            }
+            made.is_ok()
+        });
+        assert!(made, "hdiutil made no image");
         replace_app(&image, &app).unwrap();
         assert_eq!(std::fs::read_to_string(app.join("version")).unwrap(), "new");
         let left = std::fs::read_dir(dir.path().join("installed")).unwrap().count();
