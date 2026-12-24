@@ -1,12 +1,14 @@
 import { Onest_400Regular, Onest_500Medium, Onest_600SemiBold, Onest_700Bold, useFonts } from '@expo-google-fonts/onest';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Stack } from 'expo-router';
+import { DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect, useMemo } from 'react';
 import { Platform } from 'react-native';
 import XrayVpn from 'xray-vpn';
 
 import { DialogHost } from '@/components/dialog';
 import '@/lib/desktopStyle';
+import { pageColor } from '@/lib/glass';
 import { lang, t } from '@/lib/i18n';
 import { useIsLight, usePalette } from '@/lib/theme';
 
@@ -20,12 +22,18 @@ if (Platform.OS === 'web') void Ionicons.loadFont().catch(() => undefined);
 export default function RootLayout() {
   const p = usePalette();
   const light = useIsLight();
+  const page = pageColor(p);
+  useEffect(() => {
+    if (Platform.OS === 'web') document.body.style.backgroundColor = page;
+  }, [page]);
+  // The navigation paints its own background under every screen.
+  const navigation = useMemo(() => ({ ...DefaultTheme, colors: { ...DefaultTheme.colors, background: p.bg } }), [p.bg]);
   // Bundled, so this resolves within a frame or two; until then the screen keeps its background.
   // A desktop webview draws with a fallback meanwhile: WebKitGTK may never report a loaded font.
   const [fonts, fontError] = useFonts({ Onest_400Regular, Onest_500Medium, Onest_600SemiBold, Onest_700Bold });
   if (!fonts && !fontError && Platform.OS !== 'web') return null;
   return (
-    <>
+    <ThemeProvider value={navigation}>
       <StatusBar style={light ? 'dark' : 'light'} />
       <Stack
         screenOptions={{
@@ -43,6 +51,6 @@ export default function RootLayout() {
         <Stack.Screen name="help" options={{ title: t('help') }} />
       </Stack>
       <DialogHost />
-    </>
+    </ThemeProvider>
   );
 }

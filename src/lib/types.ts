@@ -107,6 +107,8 @@ export interface Settings {
   killSwitch: boolean;
   /** Desktop only: system proxy (browsers) or a TUN for every program. */
   desktopMode: DesktopMode;
+  /** macOS 26 and newer: the window is Liquid Glass (never in the AMOLED theme). */
+  transparency: boolean;
 }
 
 export type DesktopMode = 'proxy' | 'vpn';
@@ -142,4 +144,5 @@ export const DEFAULT_SETTINGS: Settings = {
   pingMode: 'server',
   killSwitch: false,
   desktopMode: 'proxy',
+  transparency: true,
 };

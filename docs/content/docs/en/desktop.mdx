@@ -25,7 +25,7 @@ tunnel can be picked in the settings ([VPN mode](#vpn-mode)).
 ## macOS
 
 Install the app with a command in the Terminal or by hand from the `.dmg` file. The command is
-simpler: macOS starts the app right after it, without the steps under [First launch](#first-launch).
+simpler: it downloads, installs and opens the app by itself.
 
 ### With a command
 
@@ -43,32 +43,27 @@ goes to Applications in your home folder.
 
 1. Download `we1ssconnect-desktop-<version>-macos-universal.dmg` from the
    [release page](https://github.com/WeIbSchatten/We1ssConnect/releases/latest).
-2. Open the downloaded file. A window with the We1ssConnect icon and the Applications folder opens.
-3. Drag the We1ssConnect icon onto the Applications folder and wait for the copy to finish.
+2. Open the downloaded file. A window opens with an arrow from the We1ssConnect
+   icon to the Applications folder.
+3. Drag the icon along the arrow and wait for the copy to finish.
 4. Close the window and eject the We1ssConnect disk: in Finder, click ⏏ next to it in the sidebar.
    You can then delete the `.dmg` file.
-5. Open We1ssConnect from Applications or Launchpad. The first time, macOS does not start it; see
-   below what to do.
+5. Open We1ssConnect from Applications or Launchpad.
 
 ### First launch
 
-The app has no paid Apple signature yet, so macOS does not open it when it was downloaded with a
-browser (see Apple's [Safely open apps on your Mac](https://support.apple.com/en-us/102445)). Allow
-it once:
+The app is signed with an Apple Developer ID and checked by Apple. If you downloaded it with a
+browser, macOS asks once whether to open a file from the internet: click **Open**.
 
-1. When macOS says it cannot verify the app, click **Done**.
-2. Open the **Apple menu → System Settings**.
-3. Go to **Privacy & Security**.
-4. Scroll down to the **Security** section.
-5. Next to the message about We1ssConnect, click **Open Anyway**.
-6. Confirm in the window that appears and enter your Mac password if macOS asks for it.
+Versions before 1.14.2 had no such signature, and macOS says it cannot verify them. Download the
+[latest version](https://github.com/WeIbSchatten/We1ssConnect/releases/latest).
 
-After that the app opens as usual. Updates from inside the app or with the command do not need these
-steps again.
+The We1ssConnect icon appears in the menu bar at the top of the screen. Clicking it opens a
+[menu with the state and the servers](#the-icon-and-its-menu). Closing the window only hides the app;
+the connection stays.
 
-The We1ssConnect icon appears in the menu bar at the top of the screen. Clicking it opens the window;
-right-clicking opens the menu: "Connect / disconnect" and "Quit". Closing the window only hides the
-app; the connection stays.
+On macOS 26 and newer the window is translucent, in the Liquid Glass style. If text is hard to read
+on it, turn off **Settings → Appearance → Transparency**.
 
 macOS may let only an administrator change the system proxy; if connecting in Proxy mode fails, pick
 [VPN mode](#vpn-mode) and enter an administrator's password.
@@ -83,7 +78,7 @@ curl -fsSL https://raw.githubusercontent.com/WeIbSchatten/We1ssConnect/main/inst
 
 Or by hand:
 
-1. Disconnect and quit the app: right-click the menu bar icon → **Quit**. This way the app puts
+1. Disconnect and quit the app: click the menu bar icon → **Quit**. This way the app puts
    your previous proxy settings back.
 2. Open Applications in Finder and drag We1ssConnect to the Trash.
 3. Empty the Trash.
@@ -135,6 +130,20 @@ start. Closing the window only hides the app in the tray: the connection stays.
 
 Browsers and most programs use the system proxy on their own. Games, Telegram and programs that
 ignore it can be pointed at SOCKS5 `127.0.0.1:10808` in their settings.
+
+## The icon and its menu
+
+The tray icon (on a Mac, the one in the menu bar) shows the state: bright when connected, pale when
+not, with a dot when connecting failed or the kill switch has blocked the internet. On Windows and
+Linux a click opens the window and a right click the menu; on a Mac any click opens the menu.
+
+The menu has:
+
+- the state and the server, such as "Connected · Finland";
+- **Connect**, **Disconnect**, or **Cancel** while still connecting;
+- **Server**: "Auto" or any server of the list. A running VPN moves to it without a break. If your
+  company allows only the automatic choice, there is only "Auto";
+- **Open We1ssConnect** and **Quit**.
 
 ## VPN mode
 

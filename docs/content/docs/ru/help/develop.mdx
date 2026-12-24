@@ -81,10 +81,19 @@ npx tsc --noEmit && npx expo lint && npx jest --ci
 macOS, Linux и iOS, проверяется VPN на настоящих macOS и Linux и установка одной командой. Вход `only`
 запускает только одну платформу.
 
-Релиз: **Actions → Android → Run workflow** с номером версии. Workflow ставит версию и
+Релиз: **Actions → Release → Run workflow** с номером версии. Workflow ставит версию и
 `versionCode`, подписывает APK ключом из секретов `ANDROID_KEYSTORE_B64` и
 `ANDROID_KEYSTORE_PASSWORD`, создаёт тег `v<версия>` и релиз с APK для arm64-v8a и armeabi-v7a
 и файлом `SHA256SUMS`. Приложение находит обновления через последний релиз этого репозитория.
+
+**Подпись для Mac.** С секретами `MAC_CERT_P12` и `MAC_CERT_PASSWORD` (сертификат Developer ID
+Application) и `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (ключ App Store Connect API)
+`scripts/build-macos.sh` подписывает приложение и отправляет его на проверку Apple. Без них получается
+сборка без подписи Apple.
+
+**TestFlight.** Тот же workflow со входами `only=ios` и `testflight` готовит идентификаторы
+(`scripts/apple-account.mjs`), подписывает приложение для iPhone и отправляет его в TestFlight
+(`scripts/testflight.sh`). Вход `mac` выбирает Mac, если подходящих у GitHub не хватает.
 
 Версии идут вслед за панелью [We1ssBoard](https://github.com/WeIbSchatten/We1ssBoard): у релиза
 клиентов те же `MAJOR.MINOR`, что у панели (панель 1.9.x → клиенты 1.9.x), а патч-версии

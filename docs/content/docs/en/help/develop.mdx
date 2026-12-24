@@ -81,11 +81,20 @@ x86_64 for the emulator) and launches the app on an API 34 emulator. It also bui
 Linux and iOS, and checks the VPN on real macOS and Linux and the one-command install. The `only`
 input runs a single platform.
 
-To release, use **Actions → Android → Run workflow** with a version. The workflow stamps the
+To release, use **Actions → Release → Run workflow** with a version. The workflow stamps the
 version and `versionCode`, signs the APKs with the `ANDROID_KEYSTORE_B64` and
 `ANDROID_KEYSTORE_PASSWORD` secrets, and creates tag `v<version>` and a release with the
 arm64-v8a and armeabi-v7a APKs and `SHA256SUMS`. The app finds updates through this
 repository's latest release.
+
+**Signing for the Mac.** With the secrets `MAC_CERT_P12` and `MAC_CERT_PASSWORD` (a Developer ID
+Application certificate) and `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (an App Store Connect API key),
+`scripts/build-macos.sh` signs the app and has Apple check it. Without them the build has no Apple
+signature.
+
+**TestFlight.** The same workflow with the inputs `only=ios` and `testflight` prepares the identifiers
+(`scripts/apple-account.mjs`), signs the iPhone app and sends it to TestFlight (`scripts/testflight.sh`).
+The input `mac` picks another Mac when GitHub runs out of the usual ones.
 
 Versions follow the [We1ssBoard](https://github.com/WeIbSchatten/We1ssBoard) panel: a client
 release shares the panel's `MAJOR.MINOR` (panel 1.9.x → clients 1.9.x), and patch versions are

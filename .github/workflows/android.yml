@@ -18,6 +18,15 @@ on:
         type: choice
         options: [all, android, desktop, macos, ios]
         default: all
+      testflight:
+        description: "With only=ios: sign the app and send it to TestFlight"
+        type: boolean
+        default: false
+      mac:
+        description: "The Mac to build on; Intel is slow, but Apple ones can run out"
+        type: choice
+        options: [auto, xcode-27, macos-26, macos-26-intel]
+        default: auto
   pull_request:
   push:
     branches: [main]
@@ -372,8 +381,10 @@ jobs:
 
   macos:
     if: ${{ !inputs.openwrt_only && contains(fromJSON('["", "all", "macos"]'), inputs.only || 'all') }}
-    runs-on: macos-15
-    timeout-minutes: 60
+    # Liquid Glass and the layered icon need Xcode 26; macos-older opens the result on macOS 15.
+    runs-on: ${{ inputs.mac != 'auto' && inputs.mac || 'macos-26' }}
+    # Apple's check alone can take long.
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -394,7 +405,7 @@ jobs:
           path: |
             ~/.cargo/registry
             rust/target
-          key: rust-macos-${{ hashFiles('rust/Cargo.lock') }}
+          key: rust-macos-${{ runner.arch }}-${{ hashFiles('rust/Cargo.lock') }}
       - run: npm ci
       - name: Stamp the version
         run: |
@@ -419,7 +430,32 @@ jobs:
         run: |
           (cd core && go build -mod=mod -o "$RUNNER_TEMP/xray" github.com/xtls/xray-core/main && git checkout go.mod go.sum)
           python3 scripts/test-vpn.py "$PWD/rust/core-bin/we1ssconnect-core" "$RUNNER_TEMP/xray"
+      # Without the certificate (a fork, for one) the app gets an ad-hoc signature.
+      - name: Take the signing certificate
+        env:
+          MAC_CERT_P12: ${{ secrets.MAC_CERT_P12 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+        run: |
+          [[ -n "$MAC_CERT_P12" ]] || exit 0
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(uuidgen)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 7200 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          base64 -d <<< "$MAC_CERT_P12" > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          identity="$(security find-identity -v -p codesigning "$keychain" | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -1)"
+          [[ -n "$identity" ]] || { security find-identity "$keychain"; echo "::error::no valid Developer ID in the certificate"; exit 1; }
+          echo "APPLE_IDENTITY=$identity" >> "$GITHUB_ENV"
+      # Apple's check can take an hour, so only a release and a run for macOS alone wait for it.
       - name: Build the disk image
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ (env.RELEASE_VERSION != '' || inputs.only == 'macos') && secrets.ASC_KEY_P8 || '' }}
         run: scripts/build-macos.sh "$APP_VERSION"
       - name: Install, open and remove
         run: |
@@ -432,9 +468,30 @@ jobs:
           pgrep -fl "$app/Contents/MacOS/we1ssconnect"
           # Over the running app; then once more from the terminal, where it tells what it drew.
           sh < install.sh && sleep 5 && pkill -f "$app/Contents/MacOS/we1ssconnect$"; sleep 3
+          # Servers for the menu to show; the addresses lead nowhere.
+          mkdir -p "$RUNNER_TEMP/data"
+          jq -n '{"state.v1": ({selectedId: "fi", settings: {}, profiles: [{id: "a", name: "Test", servers: [
+            {id: "fi", name: "Финляндия", outbound: {protocol: "vless", settings: {vnext: [{address: "203.0.113.7", port: 443, users: []}]}}},
+            {id: "de", name: "Германия", outbound: {protocol: "vless", settings: {vnext: [{address: "203.0.113.8", port: 443, users: []}]}}}]}]} | tojson)}' > "$RUNNER_TEMP/data/store.json"
           WE1SSCONNECT_TRACE=1 WE1SSCONNECT_DATA="$RUNNER_TEMP/data" "$app/Contents/MacOS/we1ssconnect" > app.log 2>&1 &
           for _ in $(seq 60); do grep -qE "icons=([4-9]|[1-9][0-9])" app.log && break; sleep 1; done
           mkdir -p screen && screencapture -x screen/macos.png || true
+          # Pictures for a person to look at; what they show fails nothing.
+          tray='tell application "System Events" to tell (first process whose bundle identifier is "com.we1bschatten.we1ssconnect")'
+          # The icon answers only a real mouse.
+          at="$(osascript -e "$tray to get position of menu bar item 1 of menu bar 2")" && echo "icon at $at"
+          osascript -l JavaScript -e 'ObjC.import("CoreGraphics"); function run([at]) { const [x, y] = at.split(",").map(Number);
+            for (const kind of [5, 1, 2]) { $.CGEventPost(0, $.CGEventCreateMouseEvent($(), kind, { x: x + 10, y: y + 10 }, 0)); delay(0.2); } }' "$at" &
+          sleep 5; screencapture -x screen/menu.png || true
+          osascript -e 'tell application "System Events" to key code 53' || true
+          osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to true' || true
+          sleep 3; screencapture -x screen/macos-dark.png || true
+          open dist/*.dmg && sleep 40; screencapture -x screen/dmg-dark.png || true
+          osascript -e 'tell application "System Events" to tell appearance preferences to set dark mode to false' || true
+          sleep 3; screencapture -x screen/dmg.png || true
+          osascript -l JavaScript -e 'ObjC.import("AppKit"); const icon = $.NSWorkspace.sharedWorkspace.iconForFile("/Applications/We1ssConnect.app"); icon.setSize($.NSMakeSize(512, 512)); $.NSBitmapImageRep.imageRepWithData(icon.TIFFRepresentation).representationUsingTypeProperties($.NSBitmapImageFileTypePNG, $()).writeToFileAtomically("screen/icon.png", true)' || true
+          test -f /Volumes/We1ssConnect/.DS_Store && test -L /Volumes/We1ssConnect/Applications
+          hdiutil detach -quiet -force /Volumes/We1ssConnect
           cat app.log
           grep -qE "icons=([4-9]|[1-9][0-9])" app.log
           # Told to end, it must leave by its own way out, which puts the system proxy back (143: it did not).
@@ -454,11 +511,57 @@ jobs:
           name: we1ssconnect-macos-universal
           path: dist/*.dmg
 
+  # Apart from the build: it needs no Mac, and says at once what is missing in the Apple account.
+  apple-account:
+    if: ${{ inputs.testflight && inputs.only == 'ios' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: node scripts/apple-account.mjs
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+
+  macos-older:
+    needs: macos
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          name: we1ssconnect-macos-universal
+          path: dist
+      - name: Install and open
+        run: |
+          (cd dist && shasum -a 256 *.dmg > SHA256SUMS)
+          WE1SSCONNECT_FILES="file://$PWD/dist" sh < install.sh
+          app=/Applications/We1ssConnect.app
+          sleep 10 && pkill -f "$app/Contents/MacOS/we1ssconnect$"; sleep 3
+          WE1SSCONNECT_TRACE=1 WE1SSCONNECT_DATA="$RUNNER_TEMP/data" "$app/Contents/MacOS/we1ssconnect" > app.log 2>&1 &
+          for _ in $(seq 60); do grep -qE "icons=([4-9]|[1-9][0-9])" app.log && break; sleep 1; done
+          mkdir -p screen && screencapture -x screen/macos-15.png || true
+          cat app.log
+          grep -qE "icons=([4-9]|[1-9][0-9])" app.log
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screen-macos-15
+          path: screen/
+          if-no-files-found: ignore
+
   # iPhone and iPad: the app and its VPN extension. Without an Apple account the .ipa has no valid
   # signature, and the simulator cannot run a VPN, so here it only opens.
   ios:
-    if: ${{ !inputs.openwrt_only && contains(fromJSON('["", "all", "ios"]'), inputs.only || 'all') }}
-    runs-on: macos-latest
+    needs: apple-account
+    if: ${{ !cancelled() && needs.apple-account.result != 'failure' && !inputs.openwrt_only && contains(fromJSON('["", "all", "ios"]'), inputs.only || 'all') }}
+    # Apple takes builds of Xcode 26 until April 2027. GitHub drops a job that waited 15 minutes for
+    # a Mac; another kind may be free then.
+    runs-on: ${{ inputs.mac != 'auto' && inputs.mac || (inputs.testflight && 'xcode-27' || 'macos-latest') }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
@@ -484,12 +587,17 @@ jobs:
           rustup target add aarch64-apple-ios
           (cd rust && cargo clippy --locked -p mobile --target aarch64-apple-ios -- -D warnings)
           scripts/build-ios-libs.sh
-      - run: npm ci
+      - run: npm ci --foreground-scripts
+        # Up to 4 minutes on an Intel Mac; once it did not end in 8.
+        timeout-minutes: 15
       - name: Stamp the version
         run: |
           version="${RELEASE_VERSION#v}"
           [[ -n "$version" ]] || version="$(jq -r .expo.version app.json)"
-          jq --arg v "$version" '.expo.version = $v | .expo.ios.buildNumber = $v' app.json > app.json.tmp && mv app.json.tmp app.json
+          # TestFlight takes every build number once.
+          build="$version"
+          [[ "${{ inputs.testflight }}" != true ]] || build="$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
+          jq --arg v "$version" --arg b "$build" '.expo.version = $v | .expo.ios.buildNumber = $b' app.json > app.json.tmp && mv app.json.tmp app.json
           echo "APP_VERSION=$version" >> "$GITHUB_ENV"
       - name: Generate the Xcode project
         env:
@@ -499,7 +607,9 @@ jobs:
           gem list -i xcodeproj > /dev/null || sudo gem install xcodeproj cocoapods --no-document
           ruby scripts/ios-add-tunnel.rb
           (cd ios && pod install)
+      # The libraries have no simulator slice for Intel.
       - name: Build for the simulator
+        if: ${{ !inputs.testflight && runner.arch == 'ARM64' }}
         run: |
           set -o pipefail
           xcodebuild -workspace ios/We1ssConnect.xcworkspace -scheme We1ssConnect -configuration Release \
@@ -507,6 +617,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO > simulator.log 2>&1 \
             || { grep -nE -A6 ': (fatal )?error: |^(ld|error|fatal error): |Undefined symbols|commands failed|BUILD (FAILED|SUCCEEDED)' simulator.log | cut -c1-300 | tail -120; exit 1; }
       - name: Open it in the simulator
+        if: ${{ !inputs.testflight && runner.arch == 'ARM64' }}
         run: |
           app="$(ls -d build/Build/Products/Release-iphonesimulator/*.app)"
           ls "$app/PlugIns"
@@ -542,6 +653,7 @@ jobs:
             simulator.log
           if-no-files-found: ignore
       - name: Build for iPhones
+        if: ${{ !inputs.testflight }}
         run: |
           set -o pipefail
           xcodebuild -workspace ios/We1ssConnect.xcworkspace -scheme We1ssConnect -configuration Release \
@@ -555,9 +667,17 @@ jobs:
           zip -qry "dist/we1ssconnect-ios-$APP_VERSION-unsigned.ipa" Payload
           ls -l dist; du -sh "$app" "$app/PlugIns/Tunnel.appex"
       - uses: actions/upload-artifact@v7
+        if: ${{ !inputs.testflight }}
         with:
           name: we1ssconnect-ios
           path: dist/
+      - name: Sign and send to TestFlight
+        if: inputs.testflight
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: scripts/testflight.sh
 
   # Installs the program with install.sh on the distributions people use, and opens it.
   linux-install:
@@ -600,8 +720,8 @@ jobs:
 
   release:
     # A skipped job would skip the release too without !cancelled().
-    if: "!cancelled() && needs.check.result == 'success' && (inputs.openwrt_only || (needs.android.result == 'success' && needs.desktop.result == 'success' && needs.macos.result == 'success' && needs.ios.result == 'success' && needs.linux-install.result == 'success')) && needs.openwrt.result == 'success' && (inputs.version || startsWith(github.ref, 'refs/tags/v'))"
-    needs: [check, android, desktop, macos, ios, linux-install, openwrt]
+    if: "!cancelled() && needs.check.result == 'success' && (inputs.openwrt_only || (needs.android.result == 'success' && needs.desktop.result == 'success' && needs.macos-older.result == 'success' && needs.ios.result == 'success' && needs.linux-install.result == 'success')) && needs.openwrt.result == 'success' && (inputs.version || startsWith(github.ref, 'refs/tags/v'))"
+    needs: [check, android, desktop, macos, macos-older, ios, linux-install, openwrt]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

@@ -1,5 +1,6 @@
 import { useColorScheme } from 'react-native';
 
+import { glass, onGlass } from './glass';
 import { PALETTES, type Palette } from './palettes';
 import { useStore } from './store';
 
@@ -16,10 +17,13 @@ export const FONT = {
 /** The chosen colour preset (Ocean by default, as in the We1ssBoard panel) in the chosen mode. */
 export function usePalette(): Palette {
   const scheme = useColorScheme();
-  const { theme, style } = useStore((s) => s.settings);
+  const { theme, style, transparency } = useStore((s) => s.settings);
   const preset = PALETTES[style] ?? PALETTES.ocean;
   const mode = theme === 'system' ? (scheme === 'light' ? 'light' : 'dark') : theme;
-  return mode === 'light' ? preset.light : mode === 'amoled' ? preset.ultra : preset.dark;
+  // Black is the point of AMOLED.
+  if (mode === 'amoled') return preset.ultra;
+  const palette = mode === 'light' ? preset.light : preset.dark;
+  return glass && transparency ? onGlass(palette) : palette;
 }
 
 /** Whether the screen is light, for the status bar icons. */

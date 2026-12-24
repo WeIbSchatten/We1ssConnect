@@ -39,7 +39,8 @@ function useLoop(active: boolean, duration: number, easing = Easing.linear) {
 }
 
 /**
- * The connect button. Its motion carries the state: still rings while off, a sweeping arc
+ * The connect button, in the colour of the theme: an outline while off, filled once connected, red
+ * after a failure. Its motion carries the state too: still rings while off, a sweeping arc
  * while connecting, and once connected a slow breath with planets on their own orbits, each at
  * its own pace like real ones, all quicker with the traffic through the tunnel.
  */
@@ -61,7 +62,7 @@ export function ConnectOrb({
   const reduced = useReducedMotion();
   const on = state === 'on';
   const connecting = state === 'connecting';
-  const color = on ? p.success : connecting ? p.warning : state === 'error' ? p.error : p.text3;
+  const color = state === 'error' ? p.error : p.accent;
 
   const [press] = useState(() => new Animated.Value(1));
   const [lit] = useState(() => new Animated.Value(on ? 1 : 0));
@@ -81,7 +82,7 @@ export function ConnectOrb({
   ];
 
   const spin = (v: Animated.Value) => v.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] });
-  const halo = breath.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.08, 0.2, 0.08] });
+  const halo = breath.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0.14, 0.3, 0.14] });
   const haloScale = breath.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 1.06, 1] });
 
   return (
@@ -91,7 +92,7 @@ export function ConnectOrb({
         pointerEvents="none"
         style={[
           styles.halo,
-          { backgroundColor: p.success, opacity: Animated.multiply(lit, halo), transform: [{ scale: haloScale }] },
+          { backgroundColor: p.accent, opacity: Animated.multiply(lit, halo), transform: [{ scale: haloScale }] },
         ]}
       />
       <Svg pointerEvents="none" width={SIZE} height={SIZE} style={StyleSheet.absoluteFill}>
@@ -130,7 +131,7 @@ export function ConnectOrb({
                   borderRadius: planet.size / 2,
                   top: SIZE / 2 - planet.size / 2,
                   left: SIZE / 2 - planet.size / 2,
-                  backgroundColor: p.success,
+                  backgroundColor: p.accent,
                   opacity: 1 - i * 0.22,
                   transform: [{ rotate: `${planet.phase}deg` }, { translateY: -planet.radius }],
                 },
@@ -148,9 +149,9 @@ export function ConnectOrb({
           onPressOut={() => Animated.spring(press, { toValue: 1, useNativeDriver: native, friction: 4 }).start()}
           style={[
             styles.disc,
-            { backgroundColor: on ? p.accentSoft : p.surface, borderColor: color, opacity: disabled ? 0.45 : 1 },
+            { backgroundColor: on ? p.accent : p.surface, borderColor: color, opacity: disabled ? 0.45 : 1 },
           ]}>
-          <Ionicons name="power" size={58} color={on ? p.success : p.text} />
+          <Ionicons name="power" size={58} color={on ? p.onAccent : color} />
         </Pressable>
       </Animated.View>
     </View>

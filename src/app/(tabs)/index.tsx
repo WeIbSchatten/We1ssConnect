@@ -73,7 +73,7 @@ export default function Home() {
   const ping = on && shown ? (live.pings[shown.id] ?? shown.ping) : shown?.ping;
   const profile = profiles.find((x) => x.servers.some((y) => y.id === shown?.id)) ?? profiles[0];
 
-  const color = on ? p.success : status.state === 'error' ? p.error : pending || blocked ? p.warning : p.text3;
+  const color = status.state === 'error' ? p.error : blocked ? p.warning : on || pending ? p.accent : p.text2;
   const label = on
     ? t('connected')
     : blocked
@@ -206,7 +206,7 @@ export default function Home() {
         <View style={{ marginTop: 12 }}>
           <Stats
             items={[
-              { label: `↓ ${t('download')}`, value: formatSpeed(live.downSpeed), color: p.success },
+              { label: `↓ ${t('download')}`, value: formatSpeed(live.downSpeed), color: p.accent },
               { label: `↑ ${t('upload')}`, value: formatSpeed(live.upSpeed), color: p.info },
               { label: t('session'), value: formatBytes(live.downTotal + live.upTotal) },
             ]}

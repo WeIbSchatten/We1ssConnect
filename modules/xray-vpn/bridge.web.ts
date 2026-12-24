@@ -20,5 +20,6 @@ export const initial = (window as unknown as { __WE1SS__?: Snapshot }).__WE1SS__
 export const system: SystemParts = {
   updates: true,
   vpnModeAvailable: () => tauri<{ ok: boolean; reason: string }>('vpn_mode_available'),
+  onServerChosen: (cb) => listen('server', cb),
   openUrl: (url) => tauri<void>('open_url', { url }),
 };
