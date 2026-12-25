@@ -87,6 +87,8 @@ adb shell chown -R "$owner:$owner" "$data/shared_prefs"
 adb shell restorecon -R "$data"
 adb shell appops set "$pkg" ACTIVATE_VPN allow
 adb shell pm grant "$pkg" android.permission.POST_NOTIFICATIONS
+# The emulator's network may come up a little after the system.
+for _ in $(seq 30); do adb shell "nc -w 3 api.github.com 443 < /dev/null" && break; sleep 2; done
 adb logcat -c
 
 adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 > /dev/null

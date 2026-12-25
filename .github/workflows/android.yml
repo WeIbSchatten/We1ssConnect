@@ -807,6 +807,9 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
+          # Some of GitHub's machines resolve api.github.com to 127.0.0.2, a proxy of their own that
+          # the emulator cannot reach. The other options are the action's defaults.
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -dns-server 1.1.1.1,8.8.8.8
           script: SERVER_LOG=smoke/access.log bash scripts/smoke.sh
       - if: always()
         uses: actions/upload-artifact@v7
