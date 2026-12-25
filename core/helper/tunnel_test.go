@@ -11,6 +11,7 @@ func TestTheSystemDNSFollowsTheTunnel(t *testing.T) {
 	var asked []string
 	fake := &fakeEngine{}
 	vpn := newTunnel(fake)
+	vpn.renewDNS = false
 	vpn.takeDNS = func(server string) (func(), error) {
 		asked = append(asked, server)
 		return func() { asked = append(asked, "released") }, nil
@@ -28,6 +29,17 @@ func TestTheSystemDNSFollowsTheTunnel(t *testing.T) {
 	}
 	if want := []string{"172.19.0.1", "released"}; !slices.Equal(asked, want) {
 		t.Fatalf("DNS = %v, want %v", asked, want)
+	}
+
+	// Linux loses its routes with the old tunnel, so every start has to set them anew.
+	asked, vpn.renewDNS = nil, true
+	for range 2 {
+		if err := vpn.Start(config, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if want := []string{"172.19.0.1", "172.19.0.1"}; !slices.Equal(asked, want) {
+		t.Fatalf("DNS after a reconnect = %v, want %v", asked, want)
 	}
 
 	vpn.takeDNS = func(string) (func(), error) { return nil, errors.New("refused") }

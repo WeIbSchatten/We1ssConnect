@@ -4,6 +4,10 @@ The full history with details is in the documentation:
 [русский](https://weibschatten.github.io/We1ssConnect/ru/docs/help/history/) ·
 [English](https://weibschatten.github.io/We1ssConnect/docs/help/history/).
 
+## 1.14.4
+
+- Linux, VPN mode: DNS queries always go through the VPN. Before, when a DNS server was written into `/etc/resolv.conf` by hand, or something other than systemd-resolved managed DNS, the names of sites could be looked up past the VPN, also while the kill switch was blocking. The traffic itself did not go past it.
+
 ## 1.14.3
 
 - iPhone and iPad: on the first start the app shows what data it uses.
