@@ -563,14 +563,15 @@ jobs:
     # Apple takes builds of Xcode 26 until April 2027. GitHub drops a job that waited 15 minutes for
     # a Mac; another kind may be free then.
     runs-on: ${{ inputs.mac != 'auto' && inputs.mac || (inputs.testflight && 'xcode-27' || 'macos-latest') }}
-    timeout-minutes: 90
+    # A slow Intel Mac took 90 minutes without ready libraries.
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
-      - uses: actions/cache@v5
+      - uses: actions/cache/restore@v5
         id: libs
         with:
           path: modules/xray-vpn/ios/Frameworks
@@ -588,6 +589,12 @@ jobs:
           rustup target add aarch64-apple-ios
           (cd rust && cargo clippy --locked -p mobile --target aarch64-apple-ios -- -D warnings)
           scripts/build-ios-libs.sh
+      # Saved now, so that a job that stops later does not lose them.
+      - uses: actions/cache/save@v5
+        if: steps.libs.outputs.cache-hit != 'true'
+        with:
+          path: modules/xray-vpn/ios/Frameworks
+          key: ${{ steps.libs.outputs.cache-primary-key }}
       - run: npm ci --foreground-scripts
         # Up to 4 minutes on an Intel Mac; once it did not end in 8.
         timeout-minutes: 15
