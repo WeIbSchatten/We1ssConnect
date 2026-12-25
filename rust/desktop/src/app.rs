@@ -12,7 +12,7 @@ use app_core::model::DesktopMode;
 use app_core::net;
 use app_core::tunnel::Status;
 use engine::client::Helper;
-use engine::desktop_config::{Inbounds, Os, desktop_config};
+use engine::desktop_config::{Inbounds, desktop_config};
 use engine::elevate;
 use engine::ping::measure;
 use engine::session::{Connect, Engine, Session};
@@ -85,15 +85,6 @@ impl Platform for Desktop {
                 ipv6: start.settings.ipv6,
             },
         };
-        if matches!(
-            inbounds,
-            Inbounds::Tun {
-                os: Os::Linux { resolved: false },
-                ..
-            }
-        ) {
-            self.emit("warning", "dnsMayLeak".into());
-        }
         let request = Connect {
             config: desktop_config(start.config, &self.geo_dir, inbounds),
             target: start.choice.target,

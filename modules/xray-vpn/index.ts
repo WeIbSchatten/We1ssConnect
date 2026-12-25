@@ -35,8 +35,6 @@ const XrayVpn = {
   status: () => status,
   xrayVersion: () => invoke<string>('xray_version'),
   setKillSwitch: (on: boolean) => void invoke('set_kill_switch', { on }),
-  /** Desktop: a one-off warning (an i18n key); returns the unsubscribe function. */
-  onWarning: (cb: (key: string) => void) => listen('warning', cb),
   observation: () => invoke<{ tag: string; alive: boolean; delay: number }[]>('observation'),
   balancerTarget: () => invoke<string>('balancer_target'),
   traffic: () => invoke<{ up: number; down: number }>('traffic'),

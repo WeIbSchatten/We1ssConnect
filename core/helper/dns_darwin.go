@@ -51,6 +51,8 @@ func takeSystemDNS(server string) (func(), error) {
 	return nil, errors.New("the system did not take the DNS server: " + strings.TrimSpace(out.String()))
 }
 
+const renewDNS = false
+
 // systemServers are the DNS servers of every interface but the tunnel.
 func systemServers() []string {
 	out, _ := exec.Command("/usr/sbin/scutil", "--dns").Output()

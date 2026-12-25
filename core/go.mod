@@ -3,6 +3,7 @@ module github.com/weibschatten/we1ssconnect/core
 go 1.27.2
 
 require (
+	github.com/vishvananda/netlink v1.3.1
 	github.com/xtls/libxray v1.261017.0
 	github.com/xtls/xray-core v1.260327.1-0.20261017152356-92ccc939aaf4
 	golang.org/x/mobile v0.0.0-20261011034528-197770444867
@@ -41,7 +42,6 @@ require (
 	github.com/refraction-networking/utls v1.8.3-0.20260301010127-aa6edf4b11af // indirect
 	github.com/robfig/cron/v3 v3.0.1 // indirect
 	github.com/rogpeppe/go-internal v1.9.0 // indirect
-	github.com/vishvananda/netlink v1.3.1 // indirect
 	github.com/vishvananda/netns v0.0.5 // indirect
 	github.com/wlynxg/anet v0.0.5 // indirect
 	github.com/xtls/reality v0.0.0-20261014101318-83f621788ca8 // indirect
