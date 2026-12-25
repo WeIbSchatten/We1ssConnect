@@ -96,9 +96,19 @@ adb shell grep -q '10.0.2.2' "$data/files/app/store.json" || fail "the data did 
 adb shell grep -q 'state.v1' "$data/shared_prefs/we1ssconnect.xml" && fail "the old copy stayed"
 echo "data of 1.11.5: OK"
 
-# The app looks for updates as it opens: an HTTPS request from Rust.
-sleep 5
-adb shell cat "$data/files/log.txt" 2> /dev/null | grep -E "check_update: network|did not (open|start)" && fail "a request or the data failed"
+# The app looks for updates as it opens: an HTTPS request from Rust. The emulator may still be
+# setting up its network then, so a failed request gets two more tries.
+for try in 1 2 3; do
+  sleep 5
+  adb shell cat "$data/files/log.txt" > smoke/start.txt 2> /dev/null
+  grep -E "did not (open|start)" smoke/start.txt && fail "the data failed"
+  grep "check_update: network" smoke/start.txt || break
+  ((try < 3)) || fail "requests do not reach the internet"
+  adb shell am force-stop "$pkg"
+  adb shell rm -f "$data/files/log.txt"
+  sleep 5
+  adb shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 > /dev/null
+done
 
 tap "Подключить" || fail "no Connect button"
 shows 'text="Подключено"' 40 || fail "did not connect"
