@@ -3,6 +3,12 @@ title: "Version history"
 description: "What changed in each We1ssConnect version."
 ---
 
+## 1.14.5
+
+- **Windows:** updating from the app works. Up to 1.11.5 the app showed an error and asked to install by hand, and from 1.14.0 the installer started but its window stayed hidden. The fix is in the new installer, so the button works in the versions you already have too.
+- Seven new colour themes, as in the We1ssBoard panel: Obsidian and the six editions of Energy, which are Classic, Sugarfree, Winter, Coconut, Tropical and Red. In Settings → Appearance every theme now has a sample.
+- iPhone and iPad with iOS 26 and newer: cards and the tab bar are made of Liquid Glass. Settings → Appearance → Liquid Glass turns it off.
+
 ## 1.14.4
 
 - Linux, VPN mode: DNS queries always go through the VPN. Before, when a DNS server was written into `/etc/resolv.conf` by hand, or something other than systemd-resolved managed DNS, the names of sites could be looked up past the VPN, also while the kill switch was blocking. The traffic itself did not go past it.
