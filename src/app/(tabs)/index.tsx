@@ -7,6 +7,7 @@ import { Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, Vi
 import { ConnectOrb, type OrbState } from '@/components/ConnectOrb';
 import { alert } from '@/components/dialog';
 import { UpdateCard } from '@/components/UpdateCard';
+import { useBarSpace } from '@/components/Glass';
 import { Button, Card, Muted, PingBadge, Stats } from '@/components/ui';
 import { protocolLabel, serverAddress } from '@/lib/outbound';
 import { countryName, formatBytes, formatDate, formatDuration, formatSpeed, t } from '@/lib/i18n';
@@ -40,6 +41,7 @@ function useEntrance(key: string): Animated.Value {
 
 export default function Home() {
   const p = usePalette();
+  const barSpace = useBarSpace();
   const status = useVpnStatus();
   const auto = useStore((s) => isAuto(s));
   const server = useStore((s) => selectedServer(s));
@@ -241,15 +243,15 @@ export default function Home() {
   if (columns === 2) {
     return (
       <View style={styles.split}>
-        <View style={styles.splitHero}>{hero}</View>
-        <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.splitCards}>
+        <View style={[styles.splitHero, { paddingBottom: 24 + barSpace }]}>{hero}</View>
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={[styles.splitCards, { paddingBottom: 16 + barSpace }]}>
           {cards}
         </ScrollView>
       </View>
     );
   }
   return (
-    <ScrollView contentContainerStyle={[styles.page, column]}>
+    <ScrollView contentContainerStyle={[styles.page, column, { paddingBottom: 32 + barSpace }]}>
       {hero}
       {cards}
     </ScrollView>

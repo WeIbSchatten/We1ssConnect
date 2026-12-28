@@ -3,6 +3,7 @@ import { Tabs } from 'expo-router';
 import { Platform, Text, View, type ColorValue } from 'react-native';
 
 import { BrandMark } from '@/components/BrandMark';
+import { BarGlass, useGlassBar } from '@/components/Glass';
 import type { IconName } from '@/components/ui';
 import { t } from '@/lib/i18n';
 import { usePalette } from '@/lib/theme';
@@ -16,6 +17,7 @@ function icon(name: IconName, active: IconName) {
 
 export default function TabsLayout() {
   const p = usePalette();
+  const glassBar = useGlassBar();
   return (
     <Tabs
       screenOptions={{
@@ -26,7 +28,8 @@ export default function TabsLayout() {
         tabBarLabelStyle: { fontSize: 11, lineHeight: 14, fontWeight: '600' },
         sceneStyle: { backgroundColor: p.bg },
         // The desktop window has no safe-area inset, and the default 49 px cut the labels off.
-        tabBarStyle: [
+        tabBarBackground: glassBar && (() => <BarGlass />),
+        tabBarStyle: glassBar ?? [
           { backgroundColor: p.surface, borderTopColor: p.border },
           Platform.OS === 'web' && { height: 68 },
         ],
