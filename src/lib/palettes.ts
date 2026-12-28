@@ -262,7 +262,7 @@ const EMERALD_LIGHT: Palette = {
   chart: ['#08835a', '#4fae8a', '#8a5a10'],
 };
 
-// Obsidian: black glass and chrome.
+// Obsidian: black glass and chrome. The panel's accent is white; a cold blue tells it from Mono.
 const OBSIDIAN_DARK: Palette = {
   bg: '#050506',
   surface: '#0f0f10',
@@ -273,16 +273,16 @@ const OBSIDIAN_DARK: Palette = {
   text: '#f2f2f2',
   text2: '#b5b5b5',
   text3: '#8c8c8c',
-  accent: '#ececec',
-  accentHover: '#ffffff',
-  accentActive: '#cfcfcf',
-  onAccent: '#0a0a0a',
-  accentSoft: 'rgba(255, 255, 255, 0.07)',
+  accent: '#a9c7ff',
+  accentHover: '#c3d8ff',
+  accentActive: '#8fb4f7',
+  onAccent: '#0a1426',
+  accentSoft: 'rgba(169, 199, 255, 0.14)',
   success: '#8fe3b0',
   warning: '#e9c46a',
   error: '#ff8f8f',
   info: '#a9c7ff',
-  chart: ['#ececec', '#a9c7ff', '#e9c46a'],
+  chart: ['#a9c7ff', '#ececec', '#e9c46a'],
 };
 
 const OBSIDIAN_ULTRA: Palette = {
@@ -303,16 +303,16 @@ const OBSIDIAN_LIGHT: Palette = {
   text: '#0d0d0d',
   text2: '#424242',
   text3: '#626262',
-  accent: '#111111',
-  accentHover: '#000000',
-  accentActive: '#2a2a2a',
+  accent: '#33608f',
+  accentHover: '#3f72a8',
+  accentActive: '#284d74',
   onAccent: '#ffffff',
-  accentSoft: 'rgba(0, 0, 0, 0.05)',
+  accentSoft: 'rgba(51, 96, 143, 0.1)',
   success: '#1f7a45',
   warning: '#8a5a10',
   error: '#b3362f',
   info: '#33608f',
-  chart: ['#111111', '#33608f', '#8a5a10'],
+  chart: ['#33608f', '#8c8c8c', '#8a5a10'],
 };
 
 // Classic: blue and silver, red and yellow.
