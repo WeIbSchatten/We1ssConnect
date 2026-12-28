@@ -382,6 +382,11 @@ jobs:
             "-DOUT=$(cygpath -w "$PWD/$out")" desktop/installer/We1ssConnect.nsi
           ls -l ../dist
 
+      - name: Try the installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: scripts/test-setup.ps1 (Get-Item dist/*-setup.exe).FullName $env:APP_VERSION
+
       - uses: actions/upload-artifact@v7
         with:
           name: we1ssconnect-${{ matrix.name }}
@@ -671,6 +676,30 @@ jobs:
           log="$(find "$data" "$(dirname "$data")/../Shared" -name log.txt 2> /dev/null | head -1)"
           [[ -z "$log" ]] || cat "$log"
           [[ -z "$log" ]] || ! grep -E "did not open|did not start" "$log"
+          # Pictures of Liquid Glass to look at: a phone and a tablet, dark and light.
+          tablet="$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPad"))][-1].udid')"
+          xcrun simctl boot "$tablet" && xcrun simctl bootstatus "$tablet" -b
+          xcrun simctl install "$tablet" "$app"
+          server='{\"id\": \"a\", \"name\": \"Test\", \"ping\": 42, \"outbound\": {\"protocol\": \"vless\", \"settings\": {\"address\": \"203.0.113.7\", \"port\": 443}}}'
+          for shot in "phone $device ocean dark" "phone $device tropical light" "phone $device classic dark" "tablet $tablet coconut light" "tablet $tablet ocean dark"; do
+            read -r kind id style theme <<< "$shot"
+            xcrun simctl spawn "$id" defaults write com.apple.launchservices.schemeapproval \
+              "com.apple.CoreSimulator.CoreSimulatorBridge-->we1ssconnect" "$bundle"
+            xcrun simctl terminate "$id" "$bundle" 2> /dev/null || true
+            { xcrun simctl get_app_container "$id" "$bundle" data | sed 's|$|/Library/Application Support|'
+              xcrun simctl get_app_container "$id" "$bundle" groups | cut -f2; } | while read -r folder; do
+              mkdir -p "$folder/app"
+              echo '{"state.v1": "{\"profiles\": [{\"id\": \"p\", \"name\": \"Test\", \"updatedAt\": 0, \"servers\": ['"$server"']}], \"selectedId\": \"a\", \"settings\": {\"language\": \"ru\", \"autoPing\": false, \"dataNoticeSeen\": true, \"style\": \"'"$style"'\", \"theme\": \"'"$theme"'\"}}"}' > "$folder/app/store.json"
+            done
+            xcrun simctl launch "$id" "$bundle"
+            sleep 10
+            xcrun simctl io "$id" screenshot "screen/ios-glass-$kind-$style-$theme-home.png"
+            for page in settings servers help; do
+              xcrun simctl openurl "$id" "we1ssconnect://$page"
+              sleep 4
+              xcrun simctl io "$id" screenshot "screen/ios-glass-$kind-$style-$theme-$page.png"
+            done
+          done
       - uses: actions/upload-artifact@v7
         if: always()
         with:
