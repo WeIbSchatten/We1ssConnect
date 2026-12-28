@@ -40,4 +40,5 @@ ignore the system proxy always go direct and there is nothing to block them with
 - On a computer, switching servers keeps the tunnel, but changing settings and Reconnect build it
   anew: for that moment traffic can go directly.
 - There is no kill switch in proxy mode.
-- On Linux without systemd-resolved, DNS queries may go outside the tunnel in VPN mode.
+- On Linux, systemd-resolved asks the DNS server of your local network about names in that network's
+  own domain. The name of a site that got no answer may be asked there too, with that domain added.

@@ -158,8 +158,8 @@ The adapter and routes need administrator rights:
 - **macOS:** the administrator password is asked on each connect. While connected, the system's DNS
   goes into the tunnel.
 - **Linux:** `pkexec` (polkit) asks for your password on connect. Without `pkexec` VPN mode is not
-  available. DNS goes through the tunnel when systemd-resolved manages DNS; otherwise the app warns
-  that DNS queries may go outside the VPN.
+  available. The DNS queries of every program go into the tunnel, whatever DNS server the system
+  names. So names that only your router knows may not open while the VPN is on.
 
 The app itself runs without administrator rights: a separate process gets them when you connect
 and ends when you disconnect.

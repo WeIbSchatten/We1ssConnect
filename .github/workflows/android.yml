@@ -312,6 +312,14 @@ jobs:
           systemctl is-active systemd-resolved
           (cd core && go build -mod=mod -o "$RUNNER_TEMP/xray" github.com/xtls/xray-core/main && git checkout go.mod go.sum)
           python3 scripts/test-vpn.py "$WE1SSCONNECT_CORE" "$RUNNER_TEMP/xray"
+          # A system without systemd-resolved, whose resolv.conf names a server of the local network.
+          server="$(grep -m1 nameserver /run/systemd/resolve/resolv.conf)"
+          before="$(readlink -f /etc/resolv.conf)"
+          sudo rm -f /etc/resolv.conf && echo "$server" | sudo tee /etc/resolv.conf
+          sudo systemctl stop systemd-resolved
+          python3 scripts/test-vpn.py "$WE1SSCONNECT_CORE" "$RUNNER_TEMP/xray"
+          sudo systemctl start systemd-resolved
+          sudo ln -sf "$before" /etc/resolv.conf
 
       - name: Start it on a virtual screen
         if: runner.os == 'Linux'

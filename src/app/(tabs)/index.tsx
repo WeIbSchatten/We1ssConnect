@@ -3,7 +3,6 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import XrayVpn from 'xray-vpn';
 
 import { ConnectOrb, type OrbState } from '@/components/ConnectOrb';
 import { alert } from '@/components/dialog';
@@ -56,8 +55,6 @@ export default function Home() {
   const blocked = status.state === 'blocked';
   const pending = status.state === 'connecting' || busy;
   const now = useNow(on);
-
-  useEffect(() => XrayVpn.onWarning((key) => alert(t('warning'), t(key as 'dnsMayLeak'))), []);
 
   useEffect(() => {
     // New servers from a refresh get their delays tested right after.

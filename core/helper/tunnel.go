@@ -13,6 +13,8 @@ import (
 type tunnel struct {
 	Engine
 	takeDNS func(server string) (func(), error)
+	// renewDNS: what takeDNS set goes away with a replaced tunnel.
+	renewDNS bool
 	nudge   func(gateway string)
 	pause   time.Duration
 
@@ -21,7 +23,7 @@ type tunnel struct {
 }
 
 func newTunnel(e Engine) *tunnel {
-	return &tunnel{Engine: e, takeDNS: takeSystemDNS, nudge: sendPacket, pause: 100 * time.Millisecond}
+	return &tunnel{Engine: e, takeDNS: takeSystemDNS, renewDNS: renewDNS, nudge: sendPacket, pause: 100 * time.Millisecond}
 }
 
 func (t *tunnel) Start(config, target string) error {
@@ -38,7 +40,7 @@ func (t *tunnel) Start(config, target string) error {
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.release != nil {
+	if t.release != nil && !t.renewDNS {
 		// Reconnects and the kill switch replace Xray under the same tunnel address.
 		return nil
 	}

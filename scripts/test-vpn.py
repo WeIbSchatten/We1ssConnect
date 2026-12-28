@@ -21,6 +21,7 @@ CORE, XRAY = sys.argv[1:3]
 # which does not reach this machine itself. VMess does neither.
 LOGIN = {"id": "ce8d33df-3a64-4f10-8f9b-91c3a8e0c005"}
 MAC = sys.platform == "darwin"
+RESOLVED = not MAC and subprocess.run(["systemctl", "is-active", "-q", "systemd-resolved"]).returncode == 0
 DNS = "172.19.0.1" if MAC else "172.19.0.2"
 # A public name of this very machine: resolving it must not need the tunnel it is for.
 SERVER = "127.0.0.1.nip.io"
@@ -59,7 +60,9 @@ def expect(ok, what):
 
 
 def dns():
-    return out("scutil", "--dns") if MAC else out("resolvectl", "dns")
+    if MAC:
+        return out("scutil", "--dns")
+    return out("resolvectl", "dns") if RESOLVED else ""
 
 
 def routes():
@@ -67,7 +70,7 @@ def routes():
 
 
 def forget_names():
-    subprocess.run(["sudo", "dscacheutil", "-flushcache"] if MAC else ["sudo", "resolvectl", "flush-caches"])
+    subprocess.run(["sudo", "dscacheutil", "-flushcache"] if MAC else ["sudo", "resolvectl", "flush-caches"] if RESOLVED else ["true"])
     if MAC:
         subprocess.run(["sudo", "killall", "-HUP", "mDNSResponder"])
 
@@ -88,6 +91,8 @@ log.touch()
 servers = subprocess.Popen([XRAY, "run", "-c", "server.json"])
 
 made = json.loads((root / "rust/fixtures/desktop-{}.json".format("macos" if MAC else "linux")).read_text())
+if not MAC and not RESOLVED:
+    del made["inbounds"][0]["settings"]["autoSystemDnsToGateway"]
 config = {
     "log": {"loglevel": "warning"},
     "inbounds": made["inbounds"],
@@ -138,22 +143,46 @@ def start(port, config):
     expect("rror" not in answer, f"Xray starts {answer.strip()}")
 
 
+def real_dns():
+    """A DNS server of the real network, as a program or a resolv.conf may name it. Linux only."""
+    path = "/run/systemd/resolve/resolv.conf" if RESOLVED else "/etc/resolv.conf"
+    lines = pathlib.Path(path).read_text().splitlines()
+    return next(line.split()[1] for line in lines if line.startswith("nameserver") and "." in line and DNS not in line)
+
+
+def answers(server):
+    """Asks this very server, past the system's resolver."""
+    name = b"".join(bytes([len(part)]) + part for part in (secrets.token_hex(6).encode(), b"example", b"com")) + b"\0"
+    query = secrets.token_bytes(2) + b"\1\0\0\1\0\0\0\0\0\0" + name + b"\0\1\0\1"
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.settimeout(4)
+        sock.sendto(query, (server, 53))
+        try:
+            return sock.recv(2048)[:2] == query[:2]
+        except OSError:
+            return False
+
+
 def clean():
     return DNS not in dns() and made["inbounds"][0]["settings"]["name"] not in routes()
 
 
 signal.alarm(300)
+router = None if MAC else real_dns()
 try:
+    expect(MAC or answers(router), "the real network's DNS server answers")
     expect(not probe(7000), "without the VPN the server sees nothing")
     helper = launch(18931)
     start(18931, config)
     expect(until(lambda: probe(7001)), "another program goes through the tunnel")
-    expect(DNS in dns().split("resolver #2")[0], "the system asks the tunnel's DNS")
+    expect(DNS in dns().split("resolver #2")[0] or not (MAC or RESOLVED), "the system asks the tunnel's DNS")
     forget_names()
     expect(bool(socket.getaddrinfo("one.one.one.one", 443)), "names resolve")
     expect("udp:9.9.9.9:53" in log.read_text(), "the system's DNS goes through the tunnel")
     page = out("curl", "-sS", "--max-time", "15", "-o", "/dev/null", "-w", "%{http_code}", "https://www.gstatic.com/generate_204")
     expect(page == "204", f"a page opens ({page})")
+
+    expect(MAC or answers(router), "names resolve at the real network's DNS server too")
 
     print("memory, KB:", [l for l in out("ps", "-axo", "rss,command").splitlines() if "we1ssconnect-core --tun" in l and "sudo" not in l], flush=True)
     forget_names()
@@ -169,17 +198,20 @@ try:
     forget_names()
     page = out("curl", "-sS", "--max-time", "8", "-o", "/dev/null", "-w", "%{http_code} %{errormsg}", "https://example.com")
     expect("esolv" in page, f"and no names ({page})")
+    expect(MAC or not answers(router), "nor at the real network's DNS server")
     start(18931, config)
     expect(until(lambda: probe(7004)), "the connection comes back after the kill switch")
     post(18931, "/stop", {})
     helper.wait(15)
     expect(until(clean), "disconnecting puts the routes and the DNS back")
+    expect(MAC or "10053" not in out("ip", "rule"), "and leaves no rule")
 
     launch(18932)
     start(18932, config)
     expect(until(lambda: probe(7005)), "a second connection works")
     subprocess.run(["sudo", "pkill", "-9", "-f", "we1ssconnect-core --tun"])
     expect(until(clean), "a killed helper leaves nothing behind")
+    expect(MAC or answers(router), "the real network's DNS server answers again")
     page = out("curl", "-sS", "--max-time", "15", "-o", "/dev/null", "-w", "%{http_code}", "https://www.gstatic.com/generate_204")
     expect(page == "204", "the internet works after that")
     print("VPN OK")
