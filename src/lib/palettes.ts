@@ -3,10 +3,16 @@
 export type EnergyEdition = 'classic' | 'sugarfree' | 'winter' | 'coconut' | 'tropical' | 'red';
 export type StylePreset = 'ocean' | 'emerald' | 'pastel' | 'mono' | 'obsidian' | EnergyEdition;
 
-export const PLAIN_PRESETS: Exclude<StylePreset, EnergyEdition>[] = ['ocean', 'emerald', 'pastel', 'mono', 'obsidian'];
+export const PLAIN_PRESETS: StylePreset[] = ['ocean', 'emerald', 'pastel', 'mono', 'obsidian'];
+export const ENERGY_EDITIONS: EnergyEdition[] = ['classic', 'sugarfree', 'winter', 'coconut', 'tropical', 'red'];
 
-/** The colours of each can, as the panel shows them. */
-export const CANS: Record<EnergyEdition, [string, string, string]> = {
+/** Three colours that tell a preset from the others at a glance; Energy's are those of its cans. */
+export const SWATCHES: Record<StylePreset, [string, string, string]> = {
+  ocean: ['#14264f', '#2f74ff', '#9cc3ff'],
+  emerald: ['#0f3326', '#34d399', '#b5f0d8'],
+  pastel: ['#a8a3f6', '#f6d5ee', '#f8ffa1'],
+  mono: ['#111111', '#8f8f8f', '#f5f5f5'],
+  obsidian: ['#050506', '#34343a', '#a9c7ff'],
   classic: ['#1c2f6e', '#c7ccd6', '#db0a40'],
   sugarfree: ['#0b5d8f', '#9fd2ef', '#e9eef3'],
   winter: ['#1b2f4a', '#9fd4ff', '#e6f2fb'],
@@ -14,7 +20,6 @@ export const CANS: Record<EnergyEdition, [string, string, string]> = {
   tropical: ['#1a1606', '#ffc906', '#ff8a00'],
   red: ['#1a0a0e', '#e8364f', '#3fae6a'],
 };
-export const ENERGY_EDITIONS = Object.keys(CANS) as EnergyEdition[];
 
 export interface Palette {
   bg: string;
