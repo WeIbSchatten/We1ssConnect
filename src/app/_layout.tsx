@@ -7,9 +7,10 @@ import { Platform } from 'react-native';
 import XrayVpn from 'xray-vpn';
 
 import { DataNotice } from '@/components/DataNotice';
+import { Backdrop } from '@/components/Glass';
 import { DialogHost } from '@/components/dialog';
 import '@/lib/desktopStyle';
-import { pageColor } from '@/lib/glass';
+import { glassCards, pageColor } from '@/lib/glass';
 import { lang, t } from '@/lib/i18n';
 import { useStore } from '@/lib/store';
 import { useIsLight, usePalette } from '@/lib/theme';
@@ -40,7 +41,9 @@ export default function RootLayout() {
     return (
       <>
         <StatusBar style={light ? 'dark' : 'light'} />
-        <DataNotice />
+        <Backdrop>
+          <DataNotice />
+        </Backdrop>
       </>
     );
   }
@@ -48,13 +51,16 @@ export default function RootLayout() {
     <ThemeProvider value={navigation}>
       <StatusBar style={light ? 'dark' : 'light'} />
       <Stack
+        // Under each screen, not under all: one slides over the other.
+        screenLayout={({ children }) => <Backdrop>{children}</Backdrop>}
         screenOptions={{
-          headerStyle: { backgroundColor: p.bg },
+          headerStyle: { backgroundColor: glassCards ? page : p.bg },
           headerTintColor: p.text,
           headerShadowVisible: false,
+          headerBackButtonDisplayMode: 'minimal',
           contentStyle: { backgroundColor: p.bg },
         }}>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="(tabs)" options={{ title: 'We1ssConnect', headerShown: false }} />
         <Stack.Screen name="add" options={{ title: t('add'), presentation: 'modal' }} />
         <Stack.Screen name="apps" options={{ title: t('perApp') }} />
         <Stack.Screen name="rules" options={{ title: t('rules') }} />

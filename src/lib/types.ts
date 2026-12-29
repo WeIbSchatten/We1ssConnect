@@ -107,7 +107,7 @@ export interface Settings {
   killSwitch: boolean;
   /** Desktop only: system proxy (browsers) or a TUN for every program. */
   desktopMode: DesktopMode;
-  /** macOS 26 and newer: the window is Liquid Glass (never in the AMOLED theme). */
+  /** Liquid Glass on macOS 26, iOS 26 and newer (never in the AMOLED theme). */
   transparency: boolean;
   /** iOS: the user has read what data the app handles. */
   dataNoticeSeen: boolean;

@@ -5,6 +5,7 @@ import { useCallback, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { alert } from '@/components/dialog';
+import { useBarSpace } from '@/components/Glass';
 import { Button, Card, Muted, PingBadge, Segmented } from '@/components/ui';
 import { column } from '@/lib/layout';
 import { protocolLabel, serverAddress } from '@/lib/outbound';
@@ -32,6 +33,7 @@ function byPing(a: number | undefined, b: number | undefined): number {
 
 export default function Servers() {
   const p = usePalette();
+  const barSpace = useBarSpace();
   const profiles = useStore((s) => s.profiles);
   const auto = useStore((s) => isAuto(s));
   const current = useStore((s) => selectedServer(s)?.id);
@@ -104,7 +106,7 @@ export default function Servers() {
 
   return (
     <ScrollView
-      contentContainerStyle={[styles.page, column]}
+      contentContainerStyle={[styles.page, column, { paddingBottom: 32 + barSpace }]}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}>
       <View style={styles.actions}>
         <View style={{ flex: 1 }}>

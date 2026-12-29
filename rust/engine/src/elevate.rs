@@ -27,7 +27,7 @@ pub async fn launch(program: &Path, dir: &Path) -> Result<Helper> {
         token_file.0.to_string_lossy().into_owned(),
         std::process::id().to_string(),
     ];
-    let mut exited = run_as_admin(program, arguments.into()).await?;
+    let mut exited = run_as_admin(program, arguments.into(), Window::Hidden).await?;
     let answered = async {
         while !helper.proven().await {
             tokio::time::sleep(Duration::from_millis(300)).await;
@@ -40,17 +40,26 @@ pub async fn launch(program: &Path, dir: &Path) -> Result<Helper> {
     }
 }
 
+/// How Windows opens the program's window. Other systems have no such choice.
+#[derive(Clone, Copy)]
+#[cfg_attr(not(windows), allow(dead_code))]
+enum Window {
+    /// The helper has none to show.
+    Hidden,
+    Shown,
+}
+
 /// The prompt blocks its thread until the user answers, which can take a minute.
-async fn run_as_admin(program: &Path, arguments: Vec<String>) -> Result<oneshot::Receiver<i32>> {
+async fn run_as_admin(program: &Path, arguments: Vec<String>, window: Window) -> Result<oneshot::Receiver<i32>> {
     let program = program.to_path_buf();
-    let started = tokio::task::spawn_blocking(move || platform::run_as_admin(&program, &arguments));
+    let started = tokio::task::spawn_blocking(move || platform::run_as_admin(&program, &arguments, window));
     started.await.map_err(AppError::other)?
 }
 
 /// Starts a program that needs administrator rights, such as an installer. An error means it did
 /// not start, for one because the user said no.
 pub async fn open_as_admin(program: &Path) -> Result<()> {
-    run_as_admin(program, Vec::new()).await.map(drop)
+    run_as_admin(program, Vec::new(), Window::Shown).await.map(drop)
 }
 
 /// pkexec's exit status for a dismissed dialog.
@@ -115,7 +124,7 @@ mod platform {
     use windows_sys::Win32::Foundation::{CloseHandle, ERROR_CANCELLED, GetLastError, HANDLE};
     use windows_sys::Win32::System::Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject};
     use windows_sys::Win32::UI::Shell::{SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW};
-    use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNORMAL};
 
     use super::*;
 
@@ -140,7 +149,7 @@ mod platform {
         }
     }
 
-    pub fn run_as_admin(program: &Path, arguments: &[String]) -> Result<oneshot::Receiver<i32>> {
+    pub fn run_as_admin(program: &Path, arguments: &[String], window: Window) -> Result<oneshot::Receiver<i32>> {
         // None of the arguments can hold a quote: numbers, a flag and a Windows path.
         let quoted: Vec<String> = arguments.iter().map(|a| format!("\"{a}\"")).collect();
         let (verb, file, parameters) = (wide("runas"), wide(program), wide(quoted.join(" ")));
@@ -150,7 +159,10 @@ mod platform {
             lpVerb: verb.as_ptr(),
             lpFile: file.as_ptr(),
             lpParameters: parameters.as_ptr(),
-            nShow: SW_HIDE,
+            nShow: match window {
+                Window::Hidden => SW_HIDE,
+                Window::Shown => SW_SHOWNORMAL,
+            },
             hProcess: null_mut(),
             ..Default::default()
         };
@@ -180,7 +192,7 @@ mod platform {
     use super::*;
 
     /// The password prompt is AppleScript's. It ends with error -128 when the user cancels.
-    pub fn run_as_admin(program: &Path, arguments: &[String]) -> Result<oneshot::Receiver<i32>> {
+    pub fn run_as_admin(program: &Path, arguments: &[String], _: Window) -> Result<oneshot::Receiver<i32>> {
         let mut command = tokio::process::Command::new("/usr/bin/osascript");
         command
             .args(["-e", &super::admin_script(program, arguments)])
@@ -247,7 +259,7 @@ mod platform {
             .find(|p| p.is_file())
     }
 
-    pub fn run_as_admin(program: &Path, arguments: &[String]) -> Result<oneshot::Receiver<i32>> {
+    pub fn run_as_admin(program: &Path, arguments: &[String], _: Window) -> Result<oneshot::Receiver<i32>> {
         let pkexec = pkexec().ok_or_else(|| AppError::new(NO_PKEXEC, NO_PKEXEC))?;
         // Xray's log can name servers: it must not end up in the session's journal.
         let mut command = tokio::process::Command::new(pkexec);

@@ -20,7 +20,9 @@ SetCompressor /SOLID lzma
 Name "${PRODUCT}"
 OutFile "${OUT}"
 InstallDir "$PROGRAMFILES64\${COMPANY}\${PRODUCT}"
-RequestExecutionLevel admin
+; It asks for administrator rights itself (Elevate): versions up to 1.11.5 start it in a way that
+; Windows refuses for a program that demands them in its manifest.
+RequestExecutionLevel user
 ManifestDPIAware true
 ShowInstDetails show
 
@@ -38,12 +40,45 @@ VIAddVersionKey "ProductName" "${PRODUCT}"
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_NOAUTOCLOSE
 
+; Versions 1.14.0 to 1.14.4 start it hidden, and Windows keeps to that until the window is shown again.
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW ShowInstaller
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "English"
+
+Function ShowInstaller
+  ShowWindow $HWNDPARENT ${SW_SHOW}
+  BringToFront
+FunctionEnd
+
+; Starts PROGRAM again as administrator, unless this process already is one.
+!macro Elevate PROGRAM
+  UserInfo::GetAccountType
+  Pop $0
+  ${If} $0 != "Admin"
+    ${GetParameters} $1
+    ClearErrors
+    ${GetOptions} $1 "/elevated" $2
+    ${If} ${Errors}
+      ClearErrors
+      ExecShell "runas" "${PROGRAM}" "/elevated $1" SW_SHOWNORMAL
+      ${IfNot} ${Errors}
+        Quit
+      ${EndIf}
+    ${EndIf}
+    MessageBox MB_OK|MB_ICONEXCLAMATION "We1ssConnect Setup needs administrator rights. Nothing was changed." /SD IDOK
+    SetErrorLevel 740
+    Quit
+  ${EndIf}
+!macroend
+
+Function un.onInit
+  ; This runs in a copy in the temporary folder.
+  !insertmacro Elevate "$INSTDIR\uninstall.exe"
+FunctionEnd
 
 Function .onInit
   ${IfNot} ${AtLeastWin10}
@@ -56,6 +91,7 @@ Function .onInit
     SetErrorLevel 65
     Quit
   ${EndIf}
+  !insertmacro Elevate "$EXEPATH"
 FunctionEnd
 
 Section

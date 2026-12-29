@@ -2,16 +2,14 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import { Animated, Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 
+import { Surface } from '@/components/Glass';
 import { t } from '@/lib/i18n';
 import { FONT, usePalette } from '@/lib/theme';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
 export function Card({ children, style }: { children: ReactNode; style?: ViewStyle | ViewStyle[] }) {
-  const p = usePalette();
-  return (
-    <View style={[styles.card, { backgroundColor: p.surface, borderColor: p.border }, style]}>{children}</View>
-  );
+  return <Surface style={[styles.card, style]}>{children}</Surface>;
 }
 
 export function Button({
@@ -57,7 +55,7 @@ export function Muted({ children, numberOfLines }: { children: ReactNode; number
 export function Stats({ items }: { items: { label: string; value: string; color?: string }[] }) {
   const p = usePalette();
   return (
-    <View style={[styles.card, styles.stats, { backgroundColor: p.surface, borderColor: p.border }]}>
+    <Surface style={[styles.card, styles.stats]}>
       {items.map((item, i) => (
         <View
           key={item.label}
@@ -73,7 +71,7 @@ export function Stats({ items }: { items: { label: string; value: string; color?
           </Text>
         </View>
       ))}
-    </View>
+    </Surface>
   );
 }
 

@@ -10,9 +10,10 @@ import { UpdateCard } from '@/components/UpdateCard';
 import { Card, Muted, Row, SectionTitle, Segmented, type IconName } from '@/components/ui';
 import { column } from '@/lib/layout';
 import { updateGeo } from '@/lib/geo';
-import { glass } from '@/lib/glass';
+import { useBarSpace } from '@/components/Glass';
+import { StylePicker } from '@/components/StylePicker';
+import { glass, glassCards } from '@/lib/glass';
 import { docsUrl, formatDate, lang, t } from '@/lib/i18n';
-import type { StylePreset } from '@/lib/palettes';
 import { saved, updateSettings, useStore } from '@/lib/store';
 import { FONT, usePalette } from '@/lib/theme';
 import type { DesktopMode, DnsProvider, Language, PingMode, Settings as SettingsType, ThemeMode } from '@/lib/types';
@@ -23,6 +24,7 @@ type Flag = { [K in keyof SettingsType]: SettingsType[K] extends boolean ? K : n
 
 export default function Settings() {
   const p = usePalette();
+  const barSpace = useBarSpace();
   const settings = useStore((s) => s.settings);
   const [core, setCore] = useState('');
   const [geoAt, setGeoAt] = useState(() => XrayVpn.geoUpdatedAt());
@@ -110,7 +112,7 @@ export default function Settings() {
   const ruleCount = rules.proxy.length + rules.direct.length + rules.block.length;
 
   return (
-    <ScrollView contentContainerStyle={[styles.page, column]}>
+    <ScrollView contentContainerStyle={[styles.page, column, { paddingBottom: 16 + barSpace }]}>
       {!background && (
         <Card style={styles.group}>
           <Row
@@ -239,21 +241,12 @@ export default function Settings() {
           ]}
         />
         <Muted>{t('colors')}</Muted>
-        <Segmented<StylePreset>
-          value={settings.style}
-          onChange={(v) => updateSettings({ style: v })}
-          options={[
-            { value: 'ocean', label: t('styleOcean') },
-            { value: 'emerald', label: t('styleEmerald') },
-            { value: 'pastel', label: t('stylePastel') },
-            { value: 'mono', label: t('styleMono') },
-          ]}
-        />
+        <StylePicker value={settings.style} onChange={(style) => updateSettings({ style })} />
         {glass && (
           <View style={styles.option}>
             <View style={{ flex: 1 }}>
-              <Text style={{ color: p.text, fontSize: 15, fontFamily: FONT.medium }}>{t('transparency')}</Text>
-              <Muted>{settings.theme === 'amoled' ? t('transparencyAmoled') : t('transparencyHint')}</Muted>
+              <Text style={{ color: p.text, fontSize: 15, fontFamily: FONT.medium }}>{glassCards ? t('glass') : t('transparency')}</Text>
+              <Muted>{settings.theme === 'amoled' ? t('transparencyAmoled') : glassCards ? t('glassHint') : t('transparencyHint')}</Muted>
             </View>
             <Switch
               value={settings.transparency && settings.theme !== 'amoled'}

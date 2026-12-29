@@ -156,7 +156,7 @@ pub struct Settings {
     pub ping_mode: PingMode,
     pub kill_switch: bool,
     pub desktop_mode: DesktopMode,
-    /// macOS 26 and newer: the window is Liquid Glass.
+    /// Liquid Glass on macOS 26, iOS 26 and newer.
     pub transparency: bool,
     /// iOS: the user has read what data the app handles, which comes before anything else.
     pub data_notice_seen: bool,

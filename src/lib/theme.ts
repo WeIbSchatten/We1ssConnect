@@ -1,6 +1,6 @@
 import { useColorScheme } from 'react-native';
 
-import { glass, onGlass } from './glass';
+import { glass, glassCards, onGlass } from './glass';
 import { PALETTES, type Palette } from './palettes';
 import { useStore } from './store';
 
@@ -31,4 +31,11 @@ export function useIsLight(): boolean {
   const scheme = useColorScheme();
   const theme = useStore((s) => s.settings.theme);
   return theme === 'light' || (theme === 'system' && scheme === 'light');
+}
+
+/** How glass cards should look, or nothing when the cards are not glass. */
+export function useCardGlass(): 'light' | 'dark' | undefined {
+  const light = useIsLight();
+  const on = useStore((s) => s.settings.transparency && s.settings.theme !== 'amoled');
+  return glassCards && on ? (light ? 'light' : 'dark') : undefined;
 }
