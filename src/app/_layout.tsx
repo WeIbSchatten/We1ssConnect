@@ -57,9 +57,10 @@ export default function RootLayout() {
           headerStyle: { backgroundColor: glassCards ? page : p.bg },
           headerTintColor: p.text,
           headerShadowVisible: false,
+          headerBackButtonDisplayMode: 'minimal',
           contentStyle: { backgroundColor: p.bg },
         }}>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="(tabs)" options={{ title: 'We1ssConnect', headerShown: false }} />
         <Stack.Screen name="add" options={{ title: t('add'), presentation: 'modal' }} />
         <Stack.Screen name="apps" options={{ title: t('perApp') }} />
         <Stack.Screen name="rules" options={{ title: t('rules') }} />

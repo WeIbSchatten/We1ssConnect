@@ -70,15 +70,18 @@ const BAR = { height: 62, side: 20, width: 420 };
 export function useGlassBar(): ViewStyle | undefined {
   const scheme = useCardGlass();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   if (!scheme) return undefined;
   const side = Math.max(BAR.side, (width - BAR.width) / 2);
+  // Labels stand under the icons only here, and such items start at the bar's top, not in its middle.
+  const labelsBelow = width < 768 && width <= height;
   return {
     position: 'absolute',
     start: side,
     end: side,
     bottom: Math.max(insets.bottom - 8, 12),
     height: BAR.height,
+    paddingTop: labelsBelow ? 5 : 0,
     paddingBottom: 0,
     paddingHorizontal: 8,
     borderTopWidth: 0,
